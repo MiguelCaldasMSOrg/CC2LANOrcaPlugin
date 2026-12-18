@@ -3,13 +3,21 @@
 An OrcaSlicer plugin for the Elegoo Centauri Carbon 2 with Canvas, using the
 printer's local network interface rather than Elegoo Cloud.
 
-**Status: initial version, not yet tested on real hardware.** This release
-(0.4.0) has been tested only against a simulated (synthetic) CC2 printer and a
-stub of OrcaSlicer's embedded plugin API. It has not been loaded in a real
-OrcaSlicer or used with a real CC2 or Canvas, so treat every feature as
-unverified. Try it first with the printer idle, the plate clear and the
-printer's own Stop within reach, and work through the
-[physical verification checklist](docs/lan-capabilities.md#physical-verification).
+**Status: partly tested on real hardware.** Version 0.4.0 was installed in
+OrcaSlicer 2.5.4 on Windows and used with a real Centauri Carbon 2 (firmware
+02.02.00.03); 0.4.1 (this release) only fixes what that first run found, and
+on the same machine it opened the tab without the unexpected permission
+prompt. Installation, the tab, the permission prompts, live status (matched
+the touchscreen), the light control with its confirmation, printer
+information, the internal file list, storage capacity, print history, the
+external-spool read and the camera worked. Everything else, including every
+other control, Canvas operations,
+USB storage, uploads, printing and time-lapses, has been tested only against a
+simulated (synthetic) CC2 and a stub of OrcaSlicer's embedded plugin API, so
+treat it as unverified. Try it first with the printer idle, the plate clear and
+the printer's own Stop within reach, and see the
+[physical verification checklist](docs/lan-capabilities.md#physical-verification)
+for what has been confirmed.
 
 Use **CC2 LAN** to upload sliced files, inspect printer storage, map each
 sliced tool to a Canvas tray, and explicitly start a print. The tab includes
@@ -29,7 +37,7 @@ for project milestones and [LICENSE](LICENSE) for the Unlicense.
 ## Install in OrcaSlicer
 
 1. Build the wheel with the command in the development section below; it is
-   written to `dist/cc2_lan_orca_plugin-0.4.0-py3-none-any.whl`. If an earlier
+   written to `dist/cc2_lan_orca_plugin-0.4.1-py3-none-any.whl`. If an earlier
    CC2 LAN plugin is installed, **uninstall it first**. OrcaSlicer derives a
    plugin's identity from the wheel's file name, so two versions are two
    plugins that cannot both be active, and installing a plugin again resets
@@ -136,6 +144,17 @@ plugin's workflows.
 
 ## Troubleshooting
 
+- **"Nothing answered on port 80 of the printer"** (or port 1883), or any
+  connection that times out: the printer is not accepting connections from
+  this computer. Check that **LAN Only** is on, that the printer is awake, and
+  that both are on the same network. In the one installation tested so far, a
+  PC on a **Wi-Fi 7 MLO** connection could not reach the printer at all (no
+  ping, no TCP connection) and everything worked as soon as the PC joined a
+  non-MLO network of the same router. That is an observation about that one
+  router and PC, not a general rule, but a router can drop traffic between an
+  MLO or 6 GHz connection and a device on another band, and client isolation
+  on a guest or IoT network does the same, so try a plain (non-MLO) network or
+  a wired connection before suspecting the printer or the plugin.
 - **"OrcaSlicer blocked network access to the printer"**: allow the
   permission prompt for your printer's address and select **Connect** again
   (install step 5). If you refused a prompt earlier, reinstalling the plugin
@@ -144,10 +163,11 @@ plugin's workflows.
   the registration for about 12 seconds. Check that **LAN Only** is on and
   that no more than about four clients are connected to the printer.
 - **The tab stays blank**: the page carries a Content-Security-Policy that
-  allows only its own script and blocks every network request. OrcaSlicer's
-  injected scripts are expected to be exempt, which has not yet been
-  confirmed in a real OrcaSlicer. To test, set the environment variable
-  `CC2_LAN_DISABLE_CSP=1` before starting OrcaSlicer and report what happens.
+  allows only its own script and blocks every network request. It renders in
+  OrcaSlicer 2.5.4 on Windows (WebView2), so the host's injected scripts are
+  exempt there. If the tab stays blank on another platform, set the
+  environment variable `CC2_LAN_DISABLE_CSP=1` before starting OrcaSlicer and
+  report what happens.
 - **Activation fails to install `paho-mqtt`**: see install step 3.
 
 ## Develop in PyCharm 2026.3.1
@@ -174,12 +194,12 @@ py -3.14 -m venv .venv
 The tests use loopback HTTP and MQTT, a loopback fake printer, and a strict
 stub of OrcaSlicer's embedded API that rejects what the real host rejects.
 Run them under Python 3.12 as well (OrcaSlicer's version) with
-`paho-mqtt==2.1.0` installed. Neither the wheel nor the plugin has been
-exercised with a real CC2 and Canvas or loaded in a real OrcaSlicer yet; the
+`paho-mqtt==2.1.0` installed. Only part of the plugin has been exercised with
+a real CC2 and OrcaSlicer (see the status above); the
 [physical verification checklist](docs/lan-capabilities.md#physical-verification)
-lists what to check first. Features found in stock LAN source can still
-differ by firmware or fitted hardware; a rejected or unacknowledged command
-is reported, not retried through WAN.
+lists what has been confirmed and what to check first. Features found in
+stock LAN source can still differ by firmware or fitted hardware; a rejected
+or unacknowledged command is reported, not retried through WAN.
 
 See [SECURITY.md](SECURITY.md) for the trust model and how to report a
 security problem.

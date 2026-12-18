@@ -57,3 +57,26 @@
   a strict stub of OrcaSlicer's embedded API, on Python 3.12 and 3.14. No real
   OrcaSlicer or printer has been used yet; the first test with OrcaSlicer
   2.5.4 and a real CC2 with Canvas is the next step.
+
+## 2026-12-18: first run on real hardware, 0.4.1
+
+- Installed 0.4.0 in OrcaSlicer 2.5.4 on Windows and used it with a real
+  Centauri Carbon 2 (firmware 02.02.00.03) for the first time. Installation,
+  the tab, the permission prompts, live status, the light control with its
+  confirmation, printer information, the internal file list, storage
+  capacity, print history, the external-spool read and the camera worked;
+  everything else is still tested only against simulators.
+- The printer was unreachable at first from a PC on a Wi-Fi 7 MLO connection
+  and worked as soon as the PC joined a non-MLO network of the same router.
+  Recorded as an observation about that setup, not as a rule.
+- Fixed in 0.4.1 what the first run found: OrcaSlicer asked for a broad,
+  targetless file-write permission when the tab first opened, because loading
+  the page imported standard-library modules whose bytecode OrcaSlicer's
+  Python then wrote, and the page is now read by path. A failed connection
+  now says which port nothing answered on, or that the connection was refused
+  or has no route, instead of one generic timeout message. A test fails if
+  building the page imports a module for the first time, and the test stub
+  flags a file descriptor opened by plugin code.
+- Checked on the same machine with the cached bytecode deleted: 0.4.1 built
+  its tab without a dialog, a new bytecode file or an event-level permission
+  grant.

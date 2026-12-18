@@ -72,10 +72,10 @@ result instead of reporting success or retrying through another transport.
 
 ## Firmware notes
 
-Community reports of stock behavior that differs between firmware versions.
-None of these has been checked on a real printer (the plugin has so far been
-tested only against a simulated CC2); record your firmware with **Read printer
-info** first.
+Community reports of stock behavior that differs between firmware versions,
+plus our own first observations. The community rows have not been checked on
+a real printer by this project; the last row is what was seen with the plugin.
+Record your firmware with **Read printer info** first.
 
 | Firmware | Reported behavior |
 |---|---|
@@ -83,6 +83,7 @@ info** first.
 | 02.00.02.00 | `/system/info` answers 200 with the serial number, the `:8080` stream works, and MQTT over WebSocket on `:9001` accepts the access code. |
 | 02.01.00.00 | `1042` answers `{"url":"http://<ip>:8080/?action=stream"}`. The pushed speed mode is the current move's factor and alternates between 1 and 2. A partial or out-of-range Canvas `slot_map` entry is acknowledged with error code 0 and the printer prints from tray 0, so an acknowledgement cannot validate a mapping; that a complete map is honoured is inferred, not measured. |
 | 02.01.01.07 / .13 | Downloading the file being printed gets no answer, and a missing file gives silence instead of an error. `/download` replies carry both `Content-Length` and chunked framing. `1038` removes only the history row, not the recorded video. Printer time can be about eight hours off UTC. After a print ends the status returned to idle about half a second later (.13). |
+| 02.02.00.03 (observed with this plugin) | Through the plugin: `/system/info`, MQTT registration and status, printer information `1001`, file list `1044`, capacity `1048`, history `1036`, the external-spool read `1061` and the camera all answered, and the camera survived five start and stop cycles. Reply-level details are not recorded yet. |
 
 ## Not implemented
 
@@ -101,29 +102,65 @@ info** first.
 ## Physical verification
 
 Loopback tests cover the protocol and request guards, not stock firmware
-behavior. With **LAN Only** enabled, record the firmware reported by
+behavior. **Network path:** in the one installation tested so far, the printer
+was unreachable (no ping and no TCP connection on ports 80, 1883 and 8080,
+although ARP resolved) from a PC on a Wi-Fi 7 MLO connection, and everything
+worked as soon as the PC joined a non-MLO network of the same router. That is
+an observation about that router and PC, not a general rule; if the first
+**Connect** times out ("Nothing answered on port 80"), try a plain (non-MLO)
+network or a wired connection before suspecting the printer.
+
+With **LAN Only** enabled, record the firmware reported by
 **Read printer info**, then work through these in order, keeping the build
-plate clear and the printer's own Stop within reach:
+plate clear and the printer's own Stop within reach. Each item says what has
+been exercised on the real device so far: OrcaSlicer 2.5.4 (build 74449c73)
+on Windows 11 and a Centauri Carbon 2 with firmware 02.02.00.03.
 
 1. Connect and watch status for a minute. Values should match the
    touchscreen, with no timeout or rate-limit messages, and the Canvas trays
-   and filament sensor should match what is fitted.
+   and filament sensor should match what is fitted. *Verified on hardware*
+   with the printer idle: the values and the Canvas trays and filament
+   matched, and no timeout or rate-limit message appeared. Not yet seen while
+   printing.
 2. **Z direction**, with a clear gap and Z homed: jog +1 mm and then -1 mm,
    and note which way the bed moves and how the displayed Z changes. Until
    this is verified the plugin limits Z jogs to 1 mm (`Z_DIRECTION_VERIFIED`
-   in `device.py`).
+   in `device.py`). *Unverified.*
 3. Read-only calls: external spool, file lists (internal and USB), history,
    capacity, and the camera (stream address, repeated start and stop).
+   *Verified on hardware, without field-level detail:* printer information
+   (firmware 02.02.00.03), the external-spool read (it matched the configured
+   spools), the internal file list (Next and Previous worked, but how many
+   files and pages it held was not recorded), storage capacity, print history,
+   and the camera (live image within 1 to 2 s, five start and stop cycles).
+   *Unverified:* USB lists (no drive was inserted), paging through more than
+   one page, file detail, and the reply to the stream-address request, which
+   has not been captured.
 4. Light, fans, temperatures, homing, Canvas load and unload, and
-   auto-refill, noting how long each acknowledgement takes.
+   auto-refill, noting how long each acknowledgement takes. *Light verified:*
+   the native confirmation sent nothing on No and turned the light on on Yes,
+   and the page showed it after about 2 to 3 s. Everything else is
+   *unverified*.
 5. Upload without starting, inspect the file, compare a small multicolor
    file's tool IDs with the prepared Canvas assignments, then delete it.
+   *Unverified.*
 6. A first print from internal storage. On a printer without leveling data,
    confirm the error 1026 refusal and the forced-leveling start.
+   *Unverified.*
 7. During a print: pause, resume, stop and speed. Status, file and history
-   requests should keep answering.
+   requests should keep answering. *Unverified.*
 8. After a print: how long the printer reports "finished", then a time-lapse
-   render and its download.
+   render and its download. *Unverified.*
 
 Do not treat a command acknowledgment as confirmation that a physical
 operation finished.
+
+The plugin inside OrcaSlicer 2.5.4 on Windows (not a printer check):
+
+| Item | Status |
+|---|---|
+| Install from the wheel; activation downloads `paho-mqtt` (about 15 s) | verified |
+| The tab renders with the Content-Security-Policy on | verified |
+| First **Connect** is blocked once on the plugin's worker thread, OrcaSlicer prompts for the printer's address, and the next **Connect** works | verified, as predicted from the source |
+| A targetless file-write prompt (`FsReadWrite:open`) when the tab is first shown | found in 0.4.0 (the page loader imported standard-library modules lazily and OrcaSlicer asked about the descriptor-based write of their bytecode); fixed in 0.4.1 and verified on hardware: with the cached bytecode deleted, 0.4.1 built its tab with no dialog, no new bytecode file and no event-level grant |
+| A hidden tab for about 3 minutes keeps the session | verified (3 minutes, one platform) |

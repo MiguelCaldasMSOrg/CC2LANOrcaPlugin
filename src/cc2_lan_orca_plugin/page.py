@@ -1,3 +1,4 @@
+import errno
 import os
 import re
 import sys
@@ -8,7 +9,6 @@ from dataclasses import dataclass
 from hashlib import sha256
 from html import escape
 from http.client import HTTPException
-from importlib.resources import files
 from pathlib import PurePosixPath
 from queue import Empty, Full, Queue
 from secrets import token_hex
@@ -19,7 +19,7 @@ from typing import BinaryIO
 
 import orca
 
-from . import camera, device, jobs, slicer, transfer
+from . import camera, device, jobs, lan, slicer, transfer
 from .camera import iter_frames, open_camera
 from .errors import BedLevelingMissing, PrinterRejected, describe
 from .lan import (
@@ -27,6 +27,7 @@ from .lan import (
     validate_address, validate_target,
 )
 from .materials import FILAMENTS
+from .net import ConnectTimeout
 from .telemetry import Action, action_guard, not_ready_reason, read_snapshot, run_action
 from .text import clean_text, shorten
 
@@ -39,6 +40,8 @@ _COMMAND_BACKLOG = 64
 _CONTROL_BACKLOG = 8
 _WORKER_IDLE = 1.0
 _PAGE_LOST = "The CC2 LAN tab stopped responding or was disabled, so the printer connection was closed."
+_PANEL_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "panel.html")
+_NO_ROUTE = frozenset({errno.ENETUNREACH, errno.EHOSTUNREACH, errno.ENETDOWN, errno.EHOSTDOWN})
 _CONFIRMATIONS = {
     Action.PAUSE: "Pause the current print?",
     Action.STOP: "Stop the current print? This cancels the print on the printer.",
@@ -70,7 +73,7 @@ class _Bound:
         return self._session.urgent()
 
 
-def _connection_error(error: Exception) -> str:
+def _connection_error(error: Exception, port: int | None = None) -> str:
     if isinstance(error, LanError):
         return str(error)
     if isinstance(error, PermissionError):
@@ -78,9 +81,35 @@ def _connection_error(error: Exception) -> str:
             "OrcaSlicer blocked network access to the printer. If a permission prompt appeared, allow it and "
             "select Connect again. Otherwise check this plugin's permissions in OrcaSlicer."
         )
+    if isinstance(error, ConnectTimeout):
+        return (
+            f"Nothing answered on port {error.port} of the printer. Check that LAN Only is on and the printer is "
+            "awake, and that this computer can reach it: some routers isolate Wi-Fi clients "
+            "(guest, IoT and Wi-Fi 7 MLO networks often do)."
+        )
     if isinstance(error, TimeoutError):
-        return "The printer did not respond in time. Check its IP address and LAN settings."
+        return "The printer accepted the connection but did not answer in time. Check its LAN settings and try again."
+    if isinstance(error, ConnectionRefusedError):
+        return f"The printer refused the connection{f' on port {port}' if port else ''}. Check that LAN Only is on."
+    if isinstance(error, OSError) and error.errno in _NO_ROUTE:
+        return "There is no network route to the printer. Check its IP address and that this computer is on the same network."
     return "Could not reach the printer. Check LAN mode and access to ports 80 and 1883."
+
+
+def _read_panel() -> str:
+    """The tab's HTML, read by path.
+
+    importlib.resources would read the same file, but its first call imports several standard-library
+    modules. OrcaSlicer's bundled Python has no cached bytecode for them, so Python would write it from
+    inside the plugin, and OrcaSlicer's audit hook answers that with a broad file-write permission prompt.
+    """
+    try:
+        with open(_PANEL_PATH, encoding="utf-8") as handle:
+            return handle.read()
+    except OSError:
+        from importlib.resources import files  # a loader that is not file based
+
+        return files(__package__).joinpath("panel.html").read_text(encoding="utf-8")
 
 
 _CSP_OFF_VARIABLE = "CC2_LAN_DISABLE_CSP"
@@ -101,7 +130,7 @@ def _content_security_policy(html: str) -> str:
 
 
 def _panel_html() -> str:
-    html = files(__package__).joinpath("panel.html").read_text(encoding="utf-8")
+    html = _read_panel()
     options = "".join(
         f'<option value="{escape(name)}" data-type="{escape(item.type)}" data-code="{item.code}" '
         f'data-min="{item.minimum}" data-max="{item.maximum}">{escape(name)}</option>'
@@ -402,9 +431,11 @@ class ConnectionPage(orca.pages.PagesPluginCapabilityBase):
     def _monitor(self, ip: str, code: str, cancel: Event) -> None:
         message = "The LAN session ended unexpectedly. See the OrcaSlicer Python log."
         session = None
+        port = lan._HTTP_PORT
         try:
             with closing(open_system_info(ip, code, info_guard(cancel))) as connection:
                 serial = read_serial(connection)
+            port = lan._MQTT_PORT
             session = MqttSession(cancel)
             session.connect(ip, code)
             session.register(serial)
@@ -417,7 +448,7 @@ class ConnectionPage(orca.pages.PagesPluginCapabilityBase):
         except Disconnected:
             message = "Disconnected."
         except (LanError, OSError, HTTPException) as error:
-            message = _connection_error(error)
+            message = _connection_error(error, port)
         except Exception as error:
             self._note(error)
         finally:

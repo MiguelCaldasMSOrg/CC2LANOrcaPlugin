@@ -2,8 +2,9 @@
 
 * A strict stand-in for OrcaSlicer 2.5.4's embedded ``orca`` module. It mirrors the host's JSON
   conversion (lone surrogates cannot cross), validates the arguments the host validates, flags
-  dialogs, network and file work done inside the script-message handler, and can emulate the
-  audit hook's treatment of network access from plugin threads.
+  dialogs, network and file work done inside the script-message handler, flags a file descriptor
+  opened by plugin code (the host answers that with a broad permission prompt), and can emulate
+  the audit hook's treatment of network access from plugin threads.
 * A recording fake MQTT session and a loopback fake printer (HTTP and MQTT) whose behaviour
   (slow or dropped acknowledgements, pushes, rate limiting, drip bodies) can be scripted.
 """
@@ -328,7 +329,18 @@ class HostAudit:
 audit = HostAudit()
 
 
+def _in_plugin_code() -> bool:
+    return getattr(_callback, "active", False) or threading.current_thread().name.startswith("cc2-")
+
+
 def _audit_hook(event, args):
+    if event == "open":
+        # OrcaSlicer judges a path inside the plugin's storage folder, but a descriptor has no path, so
+        # opening one makes the host ask the user for a broad, event-level grant (FsRead:open, FsReadWrite:open).
+        if args and type(args[0]) is int and _in_plugin_code():
+            violations.append("plugin code opened a file descriptor (OrcaSlicer would ask for an event-level grant)")
+            raise PermissionError("audit permission required")
+        return
     if event not in _FORBIDDEN_IN_CALLBACK and not (audit.enabled and event.startswith(("socket.", "http.client."))):
         return
     if getattr(_callback, "active", False) and event in _FORBIDDEN_IN_CALLBACK:

@@ -21,6 +21,14 @@ _SLICE = 0.1
 _CONNECT_PENDING = {errno.EINPROGRESS, errno.EWOULDBLOCK, errno.EALREADY, 10035, 10036}
 
 
+class ConnectTimeout(TimeoutError):
+    """Nothing answered the TCP connection attempt: an unreachable host, a silent firewall or a service that is off."""
+
+    def __init__(self, port: int) -> None:
+        super().__init__("The printer did not accept the connection in time.")
+        self.port = port
+
+
 class IoGuard:
     """Cancellation plus an absolute deadline for one network operation."""
 
@@ -114,7 +122,7 @@ def connect_socket(
             guard.timeout()
             remaining = deadline - monotonic()
             if remaining <= 0:
-                raise TimeoutError("The printer did not accept the connection in time.")
+                raise ConnectTimeout(port)
             _, writable, failed = select.select([], [sock], [sock], min(_SLICE, remaining))
             if writable or failed:
                 code = sock.getsockopt(socket.SOL_SOCKET, socket.SO_ERROR)

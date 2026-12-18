@@ -1,14 +1,18 @@
 import base64
 import copy
+import errno
 import gc
 import hashlib
 import io
 import os
 import re
+import socket
+import subprocess
+import sys
 import time
 import unittest
 import warnings
-from contextlib import ExitStack, redirect_stderr
+from contextlib import ExitStack, redirect_stderr, suppress
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Event, Thread, current_thread
@@ -16,7 +20,7 @@ from unittest.mock import patch
 
 import support  # installs the strict stand-in for OrcaSlicer's orca module; must come first
 import cc2_lan_orca_plugin as package
-from cc2_lan_orca_plugin import camera, jobs, lan, materials, page, telemetry, transfer
+from cc2_lan_orca_plugin import camera, jobs, lan, materials, net, page, telemetry, transfer
 from cc2_lan_orca_plugin.lan import Method
 
 _PANEL = Path(package.__file__).with_name("panel.html").read_text(encoding="utf-8")
@@ -1222,6 +1226,93 @@ class PermissionFlowTests(PageTestCase):
             warnings.simplefilter("ignore", ResourceWarning)
             support.wait_for_no_plugin_threads()
             gc.collect()
+
+
+class ConnectionFailureTests(PageTestCase):
+    """A failed Connect names what failed, so the user can tell a closed port from a silent network."""
+
+    @staticmethod
+    def failed_connect(tab, address="127.0.0.1", code="fake+code"):
+        support.deliver(tab, {"action": "connect", "address": address, "accessCode": code})
+        support.wait_until(lambda: tab.states and tab.last_state["phase"] == "disconnected", 8, "the failed connect")
+        return tab.last_state["message"]
+
+    def test_the_message_matches_the_kind_of_failure(self):
+        cases = (
+            (net.ConnectTimeout(80), ("Nothing answered on port 80", "LAN Only", "isolate")),
+            (TimeoutError("stalled"), ("accepted the connection but did not answer",)),
+            (ConnectionRefusedError(errno.ECONNREFUSED, "refused"), ("refused the connection on port 80", "LAN Only")),
+            (OSError(errno.EHOSTUNREACH, "unreachable"), ("no network route",)),
+            (OSError(errno.EIO, "other"), ("Could not reach the printer",)),
+        )
+        for failure, expected in cases:
+            with self.subTest(failure=type(failure).__name__):
+                tab = self.new_tab()
+                with patch.object(lan, "_PRIVATE_NETWORKS", support.LOOPBACK), \
+                        patch.object(page, "open_system_info", side_effect=failure):
+                    message = self.failed_connect(tab)
+                for fragment in expected:
+                    self.assertIn(fragment, message)
+
+    def test_a_closed_mqtt_port_is_named_once_the_http_stage_has_succeeded(self):
+        with support.FakePrinter() as printer, ExitStack() as stack:
+            stack.enter_context(support.printer_endpoints(printer))
+            stack.enter_context(support.fast_pacing())
+            with socket.socket() as probe:
+                probe.bind(("127.0.0.1", 0))
+                closed = probe.getsockname()[1]
+            stack.enter_context(patch.object(lan, "_MQTT_PORT", closed))
+            tab = self.new_tab()
+            message = self.failed_connect(tab, printer.address, printer.code)
+        self.assertIn(f"refused the connection on port {closed}", message)
+
+
+class HostStubTests(unittest.TestCase):
+    def test_a_file_descriptor_opened_on_a_plugin_thread_is_flagged(self):
+        # OrcaSlicer judges a path, but a descriptor has none, so it asks the user for a broad event-level
+        # grant. The stub flags it so that no plugin code path can need that grant unnoticed.
+        self.addCleanup(support.reset_host)
+        outcome = []
+
+        def work():
+            fd = os.open(os.devnull, os.O_RDONLY | getattr(os, "O_BINARY", 0))
+            try:
+                os.fdopen(fd, "rb").close()
+                outcome.append(None)
+            except PermissionError as error:
+                outcome.append(error)
+            finally:
+                with suppress(OSError):
+                    os.close(fd)
+
+        thread = Thread(target=work, name="cc2-stub-test")
+        thread.start()
+        thread.join(10)
+        self.assertIsInstance(outcome[0], PermissionError)
+        self.assertEqual(len(support.violations), 1)
+        support.violations.clear()
+
+
+class PanelLoadTests(unittest.TestCase):
+    def test_building_the_page_imports_no_module_lazily(self):
+        # OrcaSlicer's bundled Python has no cached bytecode for the standard library, so a module imported
+        # for the first time while the page is built is compiled and its bytecode written from inside the
+        # plugin, which the host answers with a broad file-write permission prompt.
+        script = "\n".join((
+            "import sys",
+            f"sys.path[:0] = {list(sys.path)!r}",
+            "import support",
+            "from cc2_lan_orca_plugin import page",
+            "tab = page.ConnectionPage()",
+            "tab._resolve_storage()",
+            "before = set(sys.modules)",
+            "tab.get_ui()",
+            "print(sorted(set(sys.modules) - before))",
+            "support.host.reset()",
+        ))
+        result = subprocess.run([sys.executable, "-B", "-c", script], capture_output=True, text=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "[]")
 
 
 class ContractTests(PageTestCase):

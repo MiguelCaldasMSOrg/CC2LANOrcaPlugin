@@ -54,8 +54,9 @@ class ConnectTests(unittest.TestCase):
     def test_connect_gives_up_at_its_deadline(self):
         fake = _PendingSocket()
         started = time.monotonic()
-        with patch.object(net.select, "select", self._never_ready), self.assertRaises(TimeoutError):
+        with patch.object(net.select, "select", self._never_ready), self.assertRaises(net.ConnectTimeout) as raised:
             net.connect_socket(_ADDRESS, 1, IoGuard(Event()), seconds=0.3, factory=lambda: fake)
+        self.assertEqual(raised.exception.port, 1)
         self.assertLess(time.monotonic() - started, 1.5)
         self.assertTrue(fake.closed)
 
