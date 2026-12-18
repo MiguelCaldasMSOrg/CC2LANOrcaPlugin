@@ -102,13 +102,12 @@ Record your firmware with **Read printer info** first.
 ## Physical verification
 
 Loopback tests cover the protocol and request guards, not stock firmware
-behavior. **Network path:** in the one installation tested so far, the printer
-was unreachable (no ping and no TCP connection on ports 80, 1883 and 8080,
-although ARP resolved) from a PC on a Wi-Fi 7 MLO connection, and everything
-worked as soon as the PC joined a non-MLO network of the same router. That is
-an observation about that router and PC, not a general rule; if the first
-**Connect** times out ("Nothing answered on port 80"), try a plain (non-MLO)
-network or a wired connection before suspecting the printer.
+behavior. **Network path:** some routers drop traffic between a Wi-Fi 7 MLO or
+6 GHz connection and devices on other bands, and guest or IoT networks with
+client isolation do the same. If the first **Connect** times out ("Nothing
+answered on port 80") and neither ping nor a TCP connection reaches the
+printer, try a non-MLO or wired connection before suspecting the printer or
+the plugin.
 
 With **LAN Only** enabled, record the firmware reported by
 **Read printer info**, then work through these in order, keeping the build
@@ -120,9 +119,9 @@ on Windows 11 and a Centauri Carbon 2 with firmware 02.02.00.03.
    touchscreen, with no timeout or rate-limit messages, and the Canvas trays
    and filament sensor should match what is fitted. *Verified on hardware*
    with the printer idle: the values and the Canvas trays and filament
-   matched, and no timeout or rate-limit message appeared. The printer's raw
-   status was also read directly and parsed correctly (five fans, chamber
-   temperature, the integer filament sensor, an empty fault list). Not yet
+   matched, and no timeout or rate-limit message appeared. The raw status
+   carries five fans, a chamber temperature, the filament sensor as an
+   integer and an empty fault list, and the plugin reads each of them. Not yet
    seen while printing.
 2. **Z direction**, with a clear gap and Z homed: jog +1 mm and then -1 mm,
    and note which way the bed moves and how the displayed Z changes. Until
@@ -130,22 +129,18 @@ on Windows 11 and a Centauri Carbon 2 with firmware 02.02.00.03.
    in `device.py`). *Unverified.*
 3. Read-only calls: external spool, file lists (internal and USB), history,
    capacity, and the camera (stream address, repeated start and stop).
-   *Verified on hardware, field by field* (the printer's replies were read
-   directly and then run through the plugin's parsers): printer information,
-   the external-spool read (empty on this printer because nothing is set, so a
+   *Verified on hardware, field by field:* printer information, the
+   external-spool read (empty on this printer because nothing is set, so a
    populated reply is still unseen), the internal file list with paging
    (`offset`, `limit` and `total` honoured), file detail (identical on
    repeated reads), print history, the stream address (`1042`) and the camera
    (live image within 1 to 2 s, five start and stop cycles, about 20 frames
-   per second). *Failed and fixed:* storage capacity. The printer nests the
-   numbers under `internal`, which 0.4.0 and 0.4.1 did not read, so their
-   capacity button reported an error; an earlier version of this note counted
-   it as working on the strength of a user report without detail. The fix
-   (0.4.2) is not yet re-checked on the printer, and the printer's figures
-   (about 17 MB used of 488 MB) look small against its file list, so what
-   they describe is still to be confirmed against the touchscreen.
-   *Unverified:* USB lists (no drive was inserted), a populated external
-   spool, and rendered time-lapses (no history row had a generated video).
+   per second). *Unverified on the real printer:* storage capacity. The reply
+   shape is known (the figures sit under `internal`), but they look small
+   against the file list (about 17 MB used of 488 MB), so confirm them against
+   the touchscreen. *Also unverified:* USB lists (no drive was inserted), a
+   populated external spool, and rendered time-lapses (no history row had a
+   generated video).
 4. Light, fans, temperatures, homing, Canvas load and unload, and
    auto-refill, noting how long each acknowledgement takes. *Light verified:*
    the native confirmation sent nothing on No and turned the light on on Yes,
@@ -172,5 +167,5 @@ The plugin inside OrcaSlicer 2.5.4 on Windows (not a printer check):
 | Install from the wheel; activation downloads `paho-mqtt` (about 15 s) | verified |
 | The tab renders with the Content-Security-Policy on | verified |
 | First **Connect** is blocked once on the plugin's worker thread, OrcaSlicer prompts for the printer's address, and the next **Connect** works | verified, as predicted from the source |
-| A targetless file-write prompt (`FsReadWrite:open`) when the tab is first shown | found in 0.4.0 (the page loader imported standard-library modules lazily and OrcaSlicer asked about the descriptor-based write of their bytecode); fixed in 0.4.1 and verified on hardware: with the cached bytecode deleted, 0.4.1 built its tab with no dialog, no new bytecode file and no event-level grant |
+| A targetless file-write prompt (`FsReadWrite:open`) when the tab is first shown | does not appear: with the cached bytecode deleted, the tab builds with no dialog, no new bytecode file and no event-level grant (verified on hardware); a test fails if building the page imports a module for the first time |
 | A hidden tab for about 3 minutes keeps the session | verified (3 minutes, one platform) |

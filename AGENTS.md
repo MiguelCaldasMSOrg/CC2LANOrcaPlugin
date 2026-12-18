@@ -14,4 +14,7 @@
   with `paho-mqtt==2.1.0` installed.
 - **LAN only.** Never add Elegoo Cloud or WAN use, or a fallback to either.
 - **Docs.** `README.md` describes current usage and status only; milestones go
-  in `HISTORY.md`.
+  in `HISTORY.md`. The README never names versions other than the current one
+  as narrative, never says what used to be broken or was fixed, and never
+  corrects an earlier claim; that belongs in `HISTORY.md` and the commit
+  message.

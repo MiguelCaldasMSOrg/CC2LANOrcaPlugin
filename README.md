@@ -3,22 +3,17 @@
 An OrcaSlicer plugin for the Elegoo Centauri Carbon 2 with Canvas, using the
 printer's local network interface rather than Elegoo Cloud.
 
-**Status: partly tested on real hardware.** Version 0.4.0 was installed in
-OrcaSlicer 2.5.4 on Windows and used with a real Centauri Carbon 2 (firmware
-02.02.00.03); 0.4.1 only fixed what that first run found, and on the same
-machine it opened the tab without the unexpected permission prompt.
-Installation, the tab, the permission prompts, live status (matched the
+**Status: partly tested on real hardware.** Confirmed with OrcaSlicer 2.5.4 on
+Windows and a real Centauri Carbon 2 (firmware 02.02.00.03): installation, the
+tab, the permission prompts, live status of an idle printer (it matches the
 touchscreen), the light control with its confirmation, printer information,
-the internal file list, print history, the external-spool read and the camera
-worked, and the printer's raw replies for these were then read directly and
-parsed correctly. Storage capacity did not work in 0.4.0 or 0.4.1, because the
-printer nests its numbers under `internal`, which they did not read; 0.4.2
-fixes that and has not yet been re-checked on the printer. Everything else,
-including every other control, Canvas operations,
-USB storage, uploads, printing and time-lapses, has been tested only against a
-simulated (synthetic) CC2 and a stub of OrcaSlicer's embedded plugin API, so
-treat it as unverified. Try it first with the printer idle, the plate clear and
-the printer's own Stop within reach, and see the
+the internal file list, print history, the external-spool read (so far only of
+an unset holder) and the camera. Not yet confirmed on real hardware: reading
+the storage capacity, every other control, Canvas operations, USB storage,
+uploads, printing and time-lapses. They have been tested only against a
+simulated CC2 and a stub of OrcaSlicer's embedded plugin API, so treat them as
+unverified. Try it first with the printer idle, the plate clear and the
+printer's own Stop within reach, and see the
 [physical verification checklist](docs/lan-capabilities.md#physical-verification)
 for what has been confirmed.
 
@@ -150,14 +145,11 @@ plugin's workflows.
 - **"Nothing answered on port 80 of the printer"** (or port 1883), or any
   connection that times out: the printer is not accepting connections from
   this computer. Check that **LAN Only** is on, that the printer is awake, and
-  that both are on the same network. In the one installation tested so far, a
-  PC on a **Wi-Fi 7 MLO** connection could not reach the printer at all (no
-  ping, no TCP connection) and everything worked as soon as the PC joined a
-  non-MLO network of the same router. That is an observation about that one
-  router and PC, not a general rule, but a router can drop traffic between an
-  MLO or 6 GHz connection and a device on another band, and client isolation
-  on a guest or IoT network does the same, so try a plain (non-MLO) network or
-  a wired connection before suspecting the printer or the plugin.
+  that both are on the same network. Some routers drop traffic between a
+  **Wi-Fi 7 MLO** or 6 GHz connection and devices on other bands, and guest or
+  IoT networks with client isolation do the same. If neither ping nor a TCP
+  connection reaches the printer, try a non-MLO or wired connection before
+  suspecting the printer or the plugin.
 - **"OrcaSlicer blocked network access to the printer"**: allow the
   permission prompt for your printer's address and select **Connect** again
   (install step 5). If you refused a prompt earlier, reinstalling the plugin

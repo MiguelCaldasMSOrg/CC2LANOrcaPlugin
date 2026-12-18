@@ -53,12 +53,11 @@ Only mode. It never uses a cloud service and never falls back to WAN.
 - Free-text values sent to the printer (printer name, brand) are limited to
   letters, digits, spaces and `. _ - +`; how the firmware treats other
   characters has not been tested.
-- The plugin has so far been exercised against one real printer and OrcaSlicer
-  only in part (installation, status, the light, printer information, the
-  internal file list, history, the external-spool read and the camera;
-  storage capacity failed against the real reply and is fixed but not yet
-  re-checked), so behavior that depends on the rest is unverified. See the
-  README and the capability notes.
+- The plugin has been exercised against one real printer and OrcaSlicer only
+  in part (installation, status, the light, printer information, the internal
+  file list, history, the external-spool read and the camera), so behavior
+  that depends on the rest of the plugin, including storage capacity, is
+  unverified on a real printer. See the README and the capability notes.
 
 ## Handling secrets
 

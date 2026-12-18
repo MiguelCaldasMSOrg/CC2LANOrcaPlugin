@@ -67,8 +67,10 @@
   capacity, print history, the external-spool read and the camera worked;
   everything else is still tested only against simulators.
 - The printer was unreachable at first from a PC on a Wi-Fi 7 MLO connection
-  and worked as soon as the PC joined a non-MLO network of the same router.
-  Recorded as an observation about that setup, not as a rule.
+  (no ping and no TCP connection on ports 80, 1883 and 8080, and the PC's
+  neighbor-table entry for the printer stayed in the Probe state) and worked
+  as soon as the PC joined a non-MLO network of the same router. Recorded as
+  an observation about that setup, not as a rule.
 - Fixed in 0.4.1 what the first run found: OrcaSlicer asked for a broad,
   targetless file-write permission when the tab first opened, because loading
   the page imported standard-library modules whose bytecode OrcaSlicer's
