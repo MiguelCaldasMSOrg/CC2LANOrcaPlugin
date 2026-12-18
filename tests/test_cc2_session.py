@@ -241,6 +241,14 @@ class LifecycleTests(SessionTestCase):
         with self.assertRaises(BaseException):
             session.request(lan.Method.STATUS)
 
+    def test_close_winds_the_connection_down_so_that_the_goodbye_is_not_lost_to_a_reset(self):
+        session, _ = self.open()
+        with patch.object(lan, "shutdown_and_drain", wraps=lan.shutdown_and_drain) as wind_down:
+            session.close()
+            support.wait_for_no_plugin_threads()
+        wind_down.assert_called_once()
+        support.wait_until(lambda: 0xE0 in self.printer.packets, message="the MQTT DISCONNECT")
+
     def test_cancelling_one_request_withdraws_it_before_it_is_sent_and_the_session_carries_on(self):
         with support.fast_pacing(spacing=2.0):
             session, _ = self.open()

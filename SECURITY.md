@@ -20,6 +20,8 @@ Only mode. It never uses a cloud service and never falls back to WAN.
   spoof traffic on that network can read the access code and what is sent.
   The access code also appears in the query string of the system-information
   and download requests, which is how Elegoo's own software sends it.
+  Firmware 02.02.00.03 requires it there: a system-information request with
+  the code only in the `X-Token` header is refused with HTTP 401.
 - Only dotted-decimal private IPv4 addresses (10/8, 172.16/12, 192.168/16)
   are ever contacted. There is no DNS, no proxy, no redirect following and no
   discovery broadcast, and the access code is never sent to the camera port.
@@ -41,8 +43,9 @@ Only mode. It never uses a cloud service and never falls back to WAN.
 
 ## Known limits
 
-- Cleartext transport and the access code in URL queries (above); whether
-  Elegoo's firmware accepts the code in the header alone is untested.
+- Cleartext transport and the access code in URL queries (above); firmware
+  02.02.00.03 does not accept the code in the header alone, so the query
+  form cannot be dropped.
 - `paho-mqtt` is pinned to the exact version `2.1.0`. The plugin relies on
   some of its internals (proxy lookup, socket creation and packet reads), so
   upgrading is a deliberate change that needs its tests re-run. OrcaSlicer
@@ -52,9 +55,10 @@ Only mode. It never uses a cloud service and never falls back to WAN.
   characters has not been tested.
 - The plugin has so far been exercised against one real printer and OrcaSlicer
   only in part (installation, status, the light, printer information, the
-  internal file list, capacity, history, the external-spool read and the
-  camera), so behavior that depends on the rest is unverified. See the README
-  and the capability notes.
+  internal file list, history, the external-spool read and the camera;
+  storage capacity failed against the real reply and is fixed but not yet
+  re-checked), so behavior that depends on the rest is unverified. See the
+  README and the capability notes.
 
 ## Handling secrets
 

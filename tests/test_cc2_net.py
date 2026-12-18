@@ -1,4 +1,5 @@
 import errno
+import socket
 import time
 import unittest
 from base64 import b64encode
@@ -77,6 +78,36 @@ def socket_listener_port_closed():
         yield port
 
     return free_port()
+
+
+class GracefulCloseTests(unittest.TestCase):
+    def test_a_close_with_unread_data_ends_the_stream_instead_of_resetting_it(self):
+        near, far = socket.socketpair()
+        self.addCleanup(far.close)
+        far.sendall(b"a reply that the near side never reads")
+        near.sendall(b"goodbye")
+        net.shutdown_and_drain(near)
+        near.close()
+        far.settimeout(2)
+        received = b""
+        while chunk := far.recv(100):  # a reset would raise here and could drop "goodbye"
+            received += chunk
+        self.assertEqual(received, b"goodbye")
+
+    def test_the_wait_for_a_peer_that_never_closes_is_bounded(self):
+        near, far = socket.socketpair()
+        self.addCleanup(near.close)
+        self.addCleanup(far.close)
+        started = time.monotonic()
+        net.shutdown_and_drain(near, 0.2)
+        self.assertGreaterEqual(time.monotonic() - started, 0.15)
+        self.assertLess(time.monotonic() - started, 1.0)
+
+    def test_a_socket_that_is_already_closed_is_not_an_error(self):
+        near, far = socket.socketpair()
+        far.close()
+        near.close()
+        net.shutdown_and_drain(near)
 
 
 class HttpGuardTests(unittest.TestCase):

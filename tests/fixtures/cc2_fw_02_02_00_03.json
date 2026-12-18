@@ -1,0 +1,551 @@
+{
+ "firmware": "02.02.00.03",
+ "captured": "2026-12-18",
+ "source": "A Centauri Carbon 2 with Canvas in LAN Only mode, idle, nothing homed, no filament loaded in the Canvas (the trays keep their last metadata), no USB drive, read with the plugin's own client and an independent client. Sanitized: names, task ids, timestamps, serial number and address are fakes.",
+ "system_info": {
+  "error_code": 0,
+  "system_info": {
+   "hardware_version": "",
+   "hostname": "Centauri Carbon 2",
+   "ip": "192.168.1.50",
+   "machine_model": "Centauri Carbon 2",
+   "protocol_version": "1.0.0",
+   "sn": "FAKE-SERIAL-0001",
+   "software_version": {
+    "mcu_version": "00.00.00.00",
+    "ota_version": "02.02.00.03",
+    "soc_version": ""
+   }
+  }
+ },
+ "replies": {
+  "1001": {
+   "error_code": 0,
+   "hardware_version": "",
+   "hostname": "Centauri Carbon 2",
+   "ip": "192.168.1.50",
+   "machine_model": "Centauri Carbon 2",
+   "protocol_version": "1.0.0",
+   "sn": "FAKE-SERIAL-0001",
+   "software_version": {
+    "mcu_version": "00.00.00.00",
+    "ota_version": "02.02.00.03",
+    "soc_version": ""
+   }
+  },
+  "1002": {
+   "error_code": 0,
+   "external_device": {
+    "camera": true,
+    "type": "0303",
+    "u_disk": false
+   },
+   "extruder": {
+    "filament_detect_enable": 1,
+    "filament_detected": 0,
+    "target": 0,
+    "temperature": 25
+   },
+   "fans": {
+    "aux_fan": {
+     "speed": 0.0
+    },
+    "box_fan": {
+     "speed": 0.0
+    },
+    "controller_fan": {
+     "speed": 0.0
+    },
+    "fan": {
+     "speed": 0.0
+    },
+    "heater_fan": {
+     "speed": 0.0
+    }
+   },
+   "gcode_move": {
+    "extruder": 0.0,
+    "speed": 1500,
+    "speed_mode": 1,
+    "x": 5.0,
+    "y": 5.0,
+    "z": -0.171788
+   },
+   "heater_bed": {
+    "target": 0,
+    "temperature": 21
+   },
+   "led": {
+    "status": 0
+   },
+   "machine_status": {
+    "exception_status": [],
+    "progress": 0,
+    "status": 1,
+    "sub_status": 0,
+    "sub_status_reason_code": 0
+   },
+   "print_status": {
+    "bed_mesh_detect": false,
+    "current_layer": 0,
+    "enable": false,
+    "filament_detect": false,
+    "filename": "",
+    "print_duration": 0,
+    "print_task_id": "",
+    "remaining_time_sec": 0,
+    "state": "",
+    "total_duration": 0,
+    "uuid": ""
+   },
+   "tool_head": {
+    "homed_axes": ""
+   },
+   "ztemperature_sensor": {
+    "measured_max_temperature": 0,
+    "measured_min_temperature": 0,
+    "temperature": 21
+   }
+  },
+  "2005": {
+   "canvas_info": {
+    "active_canvas_id": 0,
+    "active_tray_id": -1,
+    "auto_refill": false,
+    "canvas_list": [
+     {
+      "canvas_id": 0,
+      "connected": 1,
+      "tray_list": [
+       {
+        "brand": "ELEGOO",
+        "filament_code": "0x0000",
+        "filament_color": "#FFFFFF",
+        "filament_name": "PLA",
+        "filament_type": "PLA",
+        "max_nozzle_temp": 230,
+        "min_nozzle_temp": 190,
+        "status": 0,
+        "tray_id": 0
+       },
+       {
+        "brand": "ELEGOO",
+        "filament_code": "0x0000",
+        "filament_color": "#000000",
+        "filament_name": "PLA",
+        "filament_type": "PLA",
+        "max_nozzle_temp": 230,
+        "min_nozzle_temp": 190,
+        "status": 0,
+        "tray_id": 1
+       },
+       {
+        "brand": "ELEGOO",
+        "filament_code": "0x0100",
+        "filament_color": "#000000",
+        "filament_name": "PETG",
+        "filament_type": "PETG",
+        "max_nozzle_temp": 260,
+        "min_nozzle_temp": 230,
+        "status": 0,
+        "tray_id": 2
+       },
+       {
+        "brand": "",
+        "filament_code": "",
+        "filament_color": "",
+        "filament_name": "",
+        "filament_type": "",
+        "max_nozzle_temp": 0,
+        "min_nozzle_temp": 0,
+        "status": 0,
+        "tray_id": 3
+       }
+      ]
+     }
+    ]
+   },
+   "error_code": 0
+  },
+  "1061": {
+   "error_code": 0,
+   "mono_filament_info": {
+    "brand": "",
+    "filament_code": "",
+    "filament_color": "",
+    "filament_name": "",
+    "filament_type": "",
+    "max_nozzle_temp": 0,
+    "min_nozzle_temp": 0,
+    "status": 0,
+    "tray_id": 0
+   }
+  },
+  "1048": {
+   "error_code": 0,
+   "internal": {
+    "total_bytes": 511647744,
+    "used_bytes": 18276352
+   }
+  },
+  "1042": {
+   "error_code": 0,
+   "url": "http://192.168.1.50:8080/?action=stream"
+  },
+  "1036": {
+   "error_code": 0,
+   "history_task_list": [
+    {
+     "begin_time": 1700003600,
+     "end_time": 1700007200,
+     "task_id": "00000000-0000-4000-8000-000000000001",
+     "task_name": "sample-01.gcode",
+     "task_status": 1,
+     "time_lapse_video_duration": 7,
+     "time_lapse_video_size": 0,
+     "time_lapse_video_status": 1,
+     "time_lapse_video_url": "picture/sample-01.gcode20240101000000"
+    },
+    {
+     "begin_time": 1700010800,
+     "end_time": 1700014400,
+     "task_id": "00000000-0000-4000-8000-000000000002",
+     "task_name": "sample-02.gcode",
+     "task_status": 1,
+     "time_lapse_video_duration": 0,
+     "time_lapse_video_size": 0,
+     "time_lapse_video_status": 0,
+     "time_lapse_video_url": ""
+    },
+    {
+     "begin_time": 1700018000,
+     "end_time": 1700021600,
+     "task_id": "00000000-0000-4000-8000-000000000003",
+     "task_name": "sample-03.gcode",
+     "task_status": 2,
+     "time_lapse_video_duration": 0,
+     "time_lapse_video_size": 0,
+     "time_lapse_video_status": 0,
+     "time_lapse_video_url": ""
+    }
+   ],
+   "total": 3
+  },
+  "1044": {
+   "0": {
+    "error_code": 0,
+    "file_list": [
+     {
+      "color_map": [
+       {
+        "color": "#000000",
+        "name": "PLA",
+        "t": 0
+       },
+       {
+        "color": "#FFFFFF",
+        "name": "PLA",
+        "t": 1
+       }
+      ],
+      "create_time": 1700025200,
+      "filename": "sample-04.gcode",
+      "last_print_time": 0,
+      "layer": 30,
+      "print_time": 1268,
+      "size": 919559,
+      "total_filament_used": 9.37,
+      "total_print_times": 0,
+      "type": "file"
+     },
+     {
+      "color_map": [
+       {
+        "color": "#FFFFFF",
+        "name": "PLA",
+        "t": 0
+       },
+       {
+        "color": "#000000",
+        "name": "PLA",
+        "t": 1
+       },
+       {
+        "color": "#FF0000",
+        "name": "PLA",
+        "t": 2
+       }
+      ],
+      "create_time": 1700028800,
+      "filename": "sample-05.gcode",
+      "last_print_time": 0,
+      "layer": 17,
+      "print_time": 1210,
+      "size": 931959,
+      "total_filament_used": 7.98,
+      "total_print_times": 0,
+      "type": "file"
+     },
+     {
+      "color_map": [
+       {
+        "color": "#000000",
+        "name": "PLA",
+        "t": 0
+       },
+       {
+        "color": "#FFFFFF",
+        "name": "PLA",
+        "t": 1
+       }
+      ],
+      "create_time": 1700032400,
+      "filename": "sample-01.gcode",
+      "last_print_time": 0,
+      "layer": 225,
+      "print_time": 4746,
+      "size": 4432903,
+      "total_filament_used": 41.49,
+      "total_print_times": 0,
+      "type": "file"
+     },
+     {
+      "color_map": [
+       {
+        "color": "#FFFFFF",
+        "name": "PLA",
+        "t": 0
+       },
+       {
+        "color": "#000000",
+        "name": "PLA",
+        "t": 1
+       },
+       {
+        "color": "#FF0000",
+        "name": "PLA",
+        "t": 2
+       },
+       {
+        "color": "#0000FF",
+        "name": "PLA",
+        "t": 3
+       }
+      ],
+      "create_time": 1700036000,
+      "filename": "sample-06.gcode",
+      "last_print_time": 0,
+      "layer": 240,
+      "print_time": 2954,
+      "size": 4622395,
+      "total_filament_used": 17.23,
+      "total_print_times": 0,
+      "type": "file"
+     },
+     {
+      "color_map": [
+       {
+        "color": "#FFFFFF",
+        "name": "PLA",
+        "t": 0
+       }
+      ],
+      "create_time": 1700039600,
+      "filename": "sample-07.gcode",
+      "last_print_time": 0,
+      "layer": 536,
+      "print_time": 7961,
+      "size": 3966673,
+      "total_filament_used": 89.41,
+      "total_print_times": 0,
+      "type": "file"
+     }
+    ],
+    "offset": 0,
+    "total": 24
+   },
+   "5": {
+    "error_code": 0,
+    "file_list": [
+     {
+      "color_map": [
+       {
+        "color": "#FFFFFF",
+        "name": "PLA",
+        "t": 0
+       }
+      ],
+      "create_time": 1700043200,
+      "filename": "sample-08.gcode",
+      "last_print_time": 0,
+      "layer": 227,
+      "print_time": 1853,
+      "size": 4734374,
+      "total_filament_used": 9.17,
+      "total_print_times": 0,
+      "type": "file"
+     },
+     {
+      "color_map": [
+       {
+        "color": "#FFFFFF",
+        "name": "PLA",
+        "t": 0
+       }
+      ],
+      "create_time": 1700046800,
+      "filename": "sample-02.gcode",
+      "last_print_time": 0,
+      "layer": 250,
+      "print_time": 1374,
+      "size": 2972540,
+      "total_filament_used": 6.02,
+      "total_print_times": 0,
+      "type": "file"
+     },
+     {
+      "color_map": [
+       {
+        "color": "#FFFFFF",
+        "name": "PLA",
+        "t": 0
+       }
+      ],
+      "create_time": 1700050400,
+      "filename": "sample-09.gcode",
+      "last_print_time": 0,
+      "layer": 300,
+      "print_time": 5223,
+      "size": 13255406,
+      "total_filament_used": 41.04,
+      "total_print_times": 0,
+      "type": "file"
+     },
+     {
+      "color_map": [
+       {
+        "color": "#000000",
+        "name": "PETG",
+        "t": 2
+       }
+      ],
+      "create_time": 1700054000,
+      "filename": "sample-10.gcode",
+      "last_print_time": 0,
+      "layer": 140,
+      "print_time": 1942,
+      "size": 1273852,
+      "total_filament_used": 3.14,
+      "total_print_times": 0,
+      "type": "file"
+     },
+     {
+      "color_map": [
+       {
+        "color": "#000000",
+        "name": "PETG",
+        "t": 2
+       }
+      ],
+      "create_time": 1700057600,
+      "filename": "sample-11.gcode",
+      "last_print_time": 0,
+      "layer": 140,
+      "print_time": 4789,
+      "size": 9614689,
+      "total_filament_used": 20.81,
+      "total_print_times": 0,
+      "type": "file"
+     }
+    ],
+    "offset": 5,
+    "total": 24
+   }
+  },
+  "1046": [
+   {
+    "color_map": [
+     {
+      "color": "#000000",
+      "name": "PLA",
+      "t": 0
+     },
+     {
+      "color": "#FFFFFF",
+      "name": "PLA",
+      "t": 1
+     }
+    ],
+    "create_time": 1700025200,
+    "error_code": 0,
+    "filename": "sample-04.gcode",
+    "last_print_time": 0,
+    "layer": 30,
+    "print_time": 1268,
+    "size": 919559,
+    "total_filament_used": 9.37,
+    "total_print_times": 0
+   },
+   {
+    "color_map": [
+     {
+      "color": "#FFFFFF",
+      "name": "PLA",
+      "t": 0
+     },
+     {
+      "color": "#000000",
+      "name": "PLA",
+      "t": 1
+     },
+     {
+      "color": "#FF0000",
+      "name": "PLA",
+      "t": 2
+     }
+    ],
+    "create_time": 1700028800,
+    "error_code": 0,
+    "filename": "sample-05.gcode",
+    "last_print_time": 0,
+    "layer": 17,
+    "print_time": 1210,
+    "size": 931959,
+    "total_filament_used": 7.98,
+    "total_print_times": 0
+   }
+  ]
+ },
+ "pushes": {
+  "status_delta": {
+   "id": 8268,
+   "method": 6000,
+   "result": {
+    "extruder": {
+     "temperature": 25
+    }
+   }
+  },
+  "heartbeat_reply": {
+   "type": "PONG"
+  },
+  "registration_reply": {
+   "client_id": "1_PC_1234",
+   "error": "ok"
+  }
+ },
+ "camera": {
+  "response_head": [
+   "HTTP/1.1 200 OK",
+   "Cache-Control: no-cache",
+   "Pragma: no-cache",
+   "Connection: close",
+   "Content-Type: multipart/x-mixed-replace; boundary=frame"
+  ],
+  "first_part_headers": [
+   "--frame",
+   "Content-Type: image/jpeg",
+   "Content-Length: 6028"
+  ]
+ }
+}

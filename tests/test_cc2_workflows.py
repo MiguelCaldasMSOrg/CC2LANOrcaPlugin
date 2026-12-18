@@ -250,6 +250,33 @@ class StoredPrintTests(unittest.TestCase):
         })
 
 
+class CapacityTests(unittest.TestCase):
+    @staticmethod
+    def _capacity(reply):
+        session = Mock()
+        session.request.return_value = {"error_code": 0, **reply}
+        return jobs.capacity(session)
+
+    def test_the_printer_groups_the_numbers_by_storage(self):
+        # The shape firmware 02.02.00.03 sent: the numbers sit under "internal", not at the top level.
+        self.assertEqual(
+            self._capacity({"internal": {"total_bytes": 8_000_000_000, "used_bytes": 3_000_000_000}}),
+            {"total": 8_000_000_000, "used": 3_000_000_000},
+        )
+
+    def test_flat_numbers_are_still_accepted(self):
+        self.assertEqual(self._capacity({"total_bytes": 10, "used_bytes": 1}), {"total": 10, "used": 1})
+
+    def test_numbers_that_cannot_be_right_are_refused(self):
+        for reply in (
+            {}, {"internal": {}}, {"internal": {"total_bytes": 5, "used_bytes": 6}},
+            {"internal": {"total_bytes": "8", "used_bytes": 1}}, {"internal": {"total_bytes": -1, "used_bytes": 0}},
+            {"internal": "8 GB"},
+        ):
+            with self.subTest(reply=reply), self.assertRaises(lan.ReplyError):
+                self._capacity(reply)
+
+
 class DeviceControlTests(unittest.TestCase):
     def test_external_spool_is_read_from_the_vendor_mono_filament_info_object(self):
         session = Mock()

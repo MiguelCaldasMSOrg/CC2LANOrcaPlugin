@@ -14,7 +14,7 @@ plugin or sent to its unauthenticated camera port.
 | Print and machine controls | Pause/resume/stop; nozzle/bed, part/aux/chamber fans, light, speed; home/jog, bed leveling, vibration, PID and self-check; rename | The ElegooSlicer LAN panel supplies the request shapes beyond the SDK adapter. Jogging requires reported homing, calibration requires idle, and controls are bounded and confirmed. |
 | External spool and Canvas | Read or edit material metadata; load/unload; auto-refill; connected trays and active slot | LAN calls `1024`, `1025`, `1055`, `1061` (the reply carries `mono_filament_info`), `2001`–`2005`. Read-side nozzle-temperature field names differ from `filament_min_temp` and `filament_max_temp` on writes. The editor takes type, code and range from the vendor panel's filament table (50 entries), so the printer only receives combinations it knows. |
 | Project filaments | Assign an existing compatible OrcaSlicer preset that matches a selected occupied tray to an existing project slot | Uses the confirmed CC2 material type and OrcaSlicer's preset transaction. No silent assignments, project recoloring, preset creation, or native **Sync** replacement. |
-| Printer files and history | Internal storage and USB folders; inspect, download or delete files; recent print history and entry deletion | LAN `1044`, `1046`, `1047`, `1036` and `1038` take their request shapes from the vendor LAN panel (USB lists send `dir` with a trailing slash, USB file details send no `dir`), plus authenticated HTTP `/download`. `1048` (capacity) has community evidence only: in the panel it is an enum entry and an unused wrapper. Firmware can decline file-list or history requests (see the firmware notes). |
+| Printer files and history | Internal storage and USB folders; inspect, download or delete files; recent print history and entry deletion | LAN `1044`, `1046`, `1047`, `1036` and `1038` take their request shapes from the vendor LAN panel (USB lists send `dir` with a trailing slash, USB file details send no `dir`), plus authenticated HTTP `/download`. `1048` (capacity) has no official source: the SDK's adapter has it commented out and in the panel it is an enum entry and an unused wrapper; the shape the plugin reads comes from a real printer (see the firmware notes). Firmware can decline file-list or history requests (see the firmware notes). |
 | Camera and time-lapses | Direct live camera, still preview/save, time-lapse generation and playback/download | Stock MJPEG reports use `8080`, which serves the stream without authentication. When connected, the plugin asks `1042` for the stream URL and accepts it only as `http://<the printer's IP>:8080/…`, otherwise it uses `/video`. ElegooSlicer's LAN panel uses `1051` to generate time-lapse media and internal `/download` for generated files. The plugin accepts only printer-local media references. |
 
 This is not a full native Printer Agent: the upload/start workflow is in
@@ -83,7 +83,7 @@ Record your firmware with **Read printer info** first.
 | 02.00.02.00 | `/system/info` answers 200 with the serial number, the `:8080` stream works, and MQTT over WebSocket on `:9001` accepts the access code. |
 | 02.01.00.00 | `1042` answers `{"url":"http://<ip>:8080/?action=stream"}`. The pushed speed mode is the current move's factor and alternates between 1 and 2. A partial or out-of-range Canvas `slot_map` entry is acknowledged with error code 0 and the printer prints from tray 0, so an acknowledgement cannot validate a mapping; that a complete map is honoured is inferred, not measured. |
 | 02.01.01.07 / .13 | Downloading the file being printed gets no answer, and a missing file gives silence instead of an error. `/download` replies carry both `Content-Length` and chunked framing. `1038` removes only the history row, not the recorded video. Printer time can be about eight hours off UTC. After a print ends the status returned to idle about half a second later (.13). |
-| 02.02.00.03 (observed with this plugin) | Through the plugin: `/system/info`, MQTT registration and status, printer information `1001`, file list `1044`, capacity `1048`, history `1036`, the external-spool read `1061` and the camera all answered, and the camera survived five start and stop cycles. Reply-level details are not recorded yet. |
+| 02.02.00.03 (measured here) | Read with a separate client and with the plugin's own client, idle printer, nothing homed, no filament loaded, no USB drive. **Access:** `/system/info` needs the code in the URL query (`X-Token=`): the same request with the code only in the `X-Token` header gets HTTP 401. **Registration:** `ok` on the first attempt in about 70 to 110 ms. **Replies:** `1001` has `hostname`, `machine_model`, `protocol_version`, `sn`, `ip` and `software_version{mcu_version, ota_version, soc_version}` (no `max_video_connections`); `1002` carries `external_device{camera, type, u_disk}`, five fans (`fan`, `aux_fan`, `box_fan`, `heater_fan`, `controller_fan`, floats), `ztemperature_sensor`, `led.status`, `extruder.filament_detected` as the integer 0 or 1, and `machine_status.exception_status` as an empty list; there is no `total_layer` while idle. **Capacity `1048`** answers `{"internal": {"total_bytes", "used_bytes"}}`, the same with or without `storage_media`; the figures (about 17 MB used of 488 MB) are small against the file list, so which storage they describe is not confirmed. **Canvas `2005`** reports a tray's `status` 0 when no filament is loaded even though the tray keeps its brand, type and colour (vendor enum: 0 empty, 1 pre-loaded, 2 loaded); `active_tray_id` is -1. **External spool `1061`** answers `mono_filament_info` with empty strings and `min_nozzle_temp` and `max_nozzle_temp` of 0 when nothing is set. **Files `1044`** honour `offset` and `limit` and report `total`; entries carry `color_map`, `layer`, `print_time`, `size`, `total_filament_used` and `type: "file"`; `1046` returned identical details for one file across calls a minute apart. **History `1036`** rows have `task_status` 1 or 2 and `time_lapse_video_status` 0 or 1 (vendor enum: 0 not captured, 1 frames only, 2 generated, 3 failed); a row with frames stores a relative path, `picture/<name><timestamp>`, not a URL, and no video had ever been rendered. **Camera:** `1042` answers `http://<ip>:8080/?action=stream`; the stream is `HTTP/1.1 200` with `Connection: close`, `multipart/x-mixed-replace; boundary=frame`, a `Content-Length` in every part, about 20 frames per second, and a status request still answered in about 25 ms while it ran. **Unsolicited:** `6000` status deltas on `api_status` (the plugin does not subscribe to that topic) and `{"type":"PONG"}` on the reply topic every 10 s after the plugin's PING. After the client's DISCONNECT the printer closes its side within about 15 ms. Reply latencies for reads were 17 to 196 ms. Not measured: request bursts (F-03), USB, anything while printing. Sanitized copies of these replies are the fixtures in `tests/fixtures`. |
 
 ## Not implemented
 
@@ -120,22 +120,32 @@ on Windows 11 and a Centauri Carbon 2 with firmware 02.02.00.03.
    touchscreen, with no timeout or rate-limit messages, and the Canvas trays
    and filament sensor should match what is fitted. *Verified on hardware*
    with the printer idle: the values and the Canvas trays and filament
-   matched, and no timeout or rate-limit message appeared. Not yet seen while
-   printing.
+   matched, and no timeout or rate-limit message appeared. The printer's raw
+   status was also read directly and parsed correctly (five fans, chamber
+   temperature, the integer filament sensor, an empty fault list). Not yet
+   seen while printing.
 2. **Z direction**, with a clear gap and Z homed: jog +1 mm and then -1 mm,
    and note which way the bed moves and how the displayed Z changes. Until
    this is verified the plugin limits Z jogs to 1 mm (`Z_DIRECTION_VERIFIED`
    in `device.py`). *Unverified.*
 3. Read-only calls: external spool, file lists (internal and USB), history,
    capacity, and the camera (stream address, repeated start and stop).
-   *Verified on hardware, without field-level detail:* printer information
-   (firmware 02.02.00.03), the external-spool read (it matched the configured
-   spools), the internal file list (Next and Previous worked, but how many
-   files and pages it held was not recorded), storage capacity, print history,
-   and the camera (live image within 1 to 2 s, five start and stop cycles).
-   *Unverified:* USB lists (no drive was inserted), paging through more than
-   one page, file detail, and the reply to the stream-address request, which
-   has not been captured.
+   *Verified on hardware, field by field* (the printer's replies were read
+   directly and then run through the plugin's parsers): printer information,
+   the external-spool read (empty on this printer because nothing is set, so a
+   populated reply is still unseen), the internal file list with paging
+   (`offset`, `limit` and `total` honoured), file detail (identical on
+   repeated reads), print history, the stream address (`1042`) and the camera
+   (live image within 1 to 2 s, five start and stop cycles, about 20 frames
+   per second). *Failed and fixed:* storage capacity. The printer nests the
+   numbers under `internal`, which 0.4.0 and 0.4.1 did not read, so their
+   capacity button reported an error; an earlier version of this note counted
+   it as working on the strength of a user report without detail. The fix
+   (0.4.2) is not yet re-checked on the printer, and the printer's figures
+   (about 17 MB used of 488 MB) look small against its file list, so what
+   they describe is still to be confirmed against the touchscreen.
+   *Unverified:* USB lists (no drive was inserted), a populated external
+   spool, and rendered time-lapses (no history row had a generated video).
 4. Light, fans, temperatures, homing, Canvas load and unload, and
    auto-refill, noting how long each acknowledgement takes. *Light verified:*
    the native confirmation sent nothing on No and turned the light on on Yes,

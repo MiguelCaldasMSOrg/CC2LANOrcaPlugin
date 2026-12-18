@@ -18,7 +18,7 @@ from paho.mqtt import client as mqtt
 from .errors import (  # noqa: F401  (re-exported: the rest of the package imports these from here)
     BedLevelingMissing, Disconnected, LanError, PrinterRejected, ReplyError, ReplyTimeout, rejection,
 )
-from .net import GuardedSocket, IoGuard, connect_socket
+from .net import GuardedSocket, IoGuard, connect_socket, shutdown_and_drain
 
 _PRIVATE_NETWORKS = tuple(
     IPv4Network(network)
@@ -212,6 +212,7 @@ class _DirectClient(mqtt.Client):
     def __init__(self, cancel: Event, **kwargs):
         super().__init__(mqtt.CallbackAPIVersion.VERSION2, **kwargs)
         self._cc2_cancel = cancel
+        self._cc2_goodbye = False
 
     def _get_proxy(self):
         return None
@@ -223,6 +224,20 @@ class _DirectClient(mqtt.Client):
         if bufsize > _MAX_PACKET_BYTES:
             raise ConnectionError("The printer sent an oversized MQTT packet.")
         return super()._sock_recv(bufsize)
+
+    def say_goodbye(self) -> None:
+        """Send DISCONNECT and end the connection cleanly (see _sock_close)."""
+        self._cc2_goodbye = True
+        self.disconnect()
+
+    def _sock_close(self) -> None:
+        # paho writes DISCONNECT and closes at once, which on Windows resets the connection whenever a reply
+        # arrived unread in the meantime, and the printer can lose the DISCONNECT. After an orderly goodbye the
+        # connection is wound down first; a lost connection is closed as before.
+        sock = self._sock
+        if sock is not None and self._cc2_goodbye:
+            shutdown_and_drain(sock)
+        super()._sock_close()
 
 
 class _Pending:
@@ -529,7 +544,7 @@ class MqttSession:
         self._torn_down = True
         try:
             with suppress(Exception):
-                self._client.disconnect()
+                self._client.say_goodbye()
         finally:
             self._client._reset_sockets()
             self._client.username_pw_set(None)

@@ -17,7 +17,9 @@ from .errors import Disconnected
 
 CONNECT_SECONDS = 3.0
 IDLE_SECONDS = 5.0
+LINGER_SECONDS = 0.3
 _SLICE = 0.1
+_LINGER_READ = 4096
 _CONNECT_PENDING = {errno.EINPROGRESS, errno.EWOULDBLOCK, errno.EALREADY, 10035, 10036}
 
 
@@ -134,3 +136,21 @@ def connect_socket(
     except BaseException:
         sock.close()
         raise
+
+
+def shutdown_and_drain(sock: socket.socket, seconds: float = LINGER_SECONDS) -> None:
+    """Make the connection end with a FIN, not a reset, so that what was just sent is not lost.
+
+    Closing a socket that still holds unread data makes the OS reset the connection, and the peer may then
+    discard bytes it had received but not yet read, such as an MQTT DISCONNECT. The write side is shut down
+    first, and whatever the peer still sends is read until it closes or `seconds` have passed.
+    """
+    deadline = monotonic() + seconds
+    try:
+        sock.shutdown(socket.SHUT_WR)
+        while (left := deadline - monotonic()) > 0:
+            readable, _, _ = select.select([sock], [], [], left)
+            if readable and not sock.recv(_LINGER_READ):
+                return
+    except (OSError, ValueError):
+        pass

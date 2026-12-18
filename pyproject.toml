@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cc2-lan-orca-plugin"
-version = "0.4.1"
+version = "0.4.2"
 description = "LAN-only printing, Canvas, device controls, and media for the Elegoo Centauri Carbon 2 in OrcaSlicer."
 requires-python = ">=3.12"
 readme = "README.md"

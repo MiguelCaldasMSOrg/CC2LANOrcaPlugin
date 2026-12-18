@@ -131,7 +131,7 @@ class HandlerScopeTests(PageTestCase):
         support.deliver(tab, {"action": "disconnect"})
         self.wait_for(tab, "disconnected", 3)
         support.wait_for_no_plugin_threads()
-        self.assertIn(0xE0, self.printer.packets)
+        support.wait_until(lambda: 0xE0 in self.printer.packets, message="the MQTT DISCONNECT")
 
     def test_one_missed_status_reply_is_not_fatal(self):
         remaining = {"dropped": 1}
@@ -327,7 +327,7 @@ class HandlerScopeTests(PageTestCase):
         self.wait_for(tab, "disconnected", 3)
         support.wait_until(lambda: tab.last_state["camera_phase"] == "stopped", 3, "the camera to stop")
         support.wait_for_no_plugin_threads(3)
-        self.assertIn(0xE0, self.printer.packets)
+        support.wait_until(lambda: 0xE0 in self.printer.packets, message="the MQTT DISCONNECT")
 
     def test_a_printer_that_never_answers_the_canvas_request_is_not_asked_again_at_every_poll(self):
         self.printer.handlers[Method.STATUS] = {key: value for key, value in support.IDLE_STATUS.items() if key != "canvas_info"}
@@ -729,7 +729,7 @@ class ConfirmationMatrixTests(PageTestCase):
     def test_reads_never_ask_for_confirmation(self):
         session = support.FakeSession({
             Method.STATUS: support.IDLE_STATUS, Method.FILES: {"file_list": [], "total": 0},
-            Method.FILE_DETAIL: _FILE_DETAIL, Method.CAPACITY: {"total_bytes": 10, "used_bytes": 1},
+            Method.FILE_DETAIL: _FILE_DETAIL, Method.CAPACITY: {"internal": {"total_bytes": 10, "used_bytes": 1}},
             Method.ATTRIBUTES: {"hostname": "x"}, Method.EXTERNAL_FILAMENT: {"mono_filament_info": {}},
             Method.HISTORY: {"history_task_list": []},
         })

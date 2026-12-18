@@ -568,6 +568,7 @@ class FakePrinter:
         self.clients = 0
         self.packets: list[int] = []
         self.info_mode = "normal"
+        self.system_info: dict | None = None
         self.upload_mode = "normal"
         self.upload_error = 0
         self.upload_status = 200
@@ -651,7 +652,7 @@ class FakePrinter:
             handler.send_header("Content-Length", "0")
             handler.end_headers()
             return
-        body = json.dumps({"error_code": 0, "system_info": {"sn": self.serial}}).encode()
+        body = json.dumps(self.system_info or {"error_code": 0, "system_info": {"sn": self.serial}}).encode()
         if self.info_mode == "drip":
             handler.send_response(200)
             handler.send_header("Content-Length", "60000")

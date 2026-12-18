@@ -5,13 +5,16 @@ printer's local network interface rather than Elegoo Cloud.
 
 **Status: partly tested on real hardware.** Version 0.4.0 was installed in
 OrcaSlicer 2.5.4 on Windows and used with a real Centauri Carbon 2 (firmware
-02.02.00.03); 0.4.1 (this release) only fixes what that first run found, and
-on the same machine it opened the tab without the unexpected permission
-prompt. Installation, the tab, the permission prompts, live status (matched
-the touchscreen), the light control with its confirmation, printer
-information, the internal file list, storage capacity, print history, the
-external-spool read and the camera worked. Everything else, including every
-other control, Canvas operations,
+02.02.00.03); 0.4.1 only fixed what that first run found, and on the same
+machine it opened the tab without the unexpected permission prompt.
+Installation, the tab, the permission prompts, live status (matched the
+touchscreen), the light control with its confirmation, printer information,
+the internal file list, print history, the external-spool read and the camera
+worked, and the printer's raw replies for these were then read directly and
+parsed correctly. Storage capacity did not work in 0.4.0 or 0.4.1, because the
+printer nests its numbers under `internal`, which they did not read; 0.4.2
+fixes that and has not yet been re-checked on the printer. Everything else,
+including every other control, Canvas operations,
 USB storage, uploads, printing and time-lapses, has been tested only against a
 simulated (synthetic) CC2 and a stub of OrcaSlicer's embedded plugin API, so
 treat it as unverified. Try it first with the printer idle, the plate clear and
@@ -37,7 +40,7 @@ for project milestones and [LICENSE](LICENSE) for the Unlicense.
 ## Install in OrcaSlicer
 
 1. Build the wheel with the command in the development section below; it is
-   written to `dist/cc2_lan_orca_plugin-0.4.1-py3-none-any.whl`. If an earlier
+   written to `dist/cc2_lan_orca_plugin-0.4.2-py3-none-any.whl`. If an earlier
    CC2 LAN plugin is installed, **uninstall it first**. OrcaSlicer derives a
    plugin's identity from the wheel's file name, so two versions are two
    plugins that cannot both be active, and installing a plugin again resets

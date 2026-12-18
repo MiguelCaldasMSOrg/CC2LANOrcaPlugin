@@ -80,3 +80,32 @@
 - Checked on the same machine with the cached bytecode deleted: 0.4.1 built
   its tab without a dialog, a new bytecode file or an event-level permission
   grant.
+
+## 2026-12-18, later: the printer's own replies, read directly, 0.4.2
+
+- With the plugin disconnected, the printer's replies were read with a
+  separate client and then with the plugin's own client (read-only requests,
+  2.5 s apart, plus one camera connection). Everything the plugin reads
+  parsed as expected: attributes, live status (five fans, a chamber
+  temperature, the filament sensor as an integer, an empty fault list),
+  Canvas (trays that keep their metadata but hold no filament are `Empty`),
+  the external spool, history, file-list paging and file details.
+- **Correction:** storage capacity did not work in 0.4.0 or 0.4.1. The entry
+  above counted it as working on a user's report without detail; the printer
+  nests the numbers under `internal`, which the plugin did not read, so the
+  capacity button reported an error. Fixed in 0.4.2 (a flat reply is still
+  accepted); not yet re-checked on the printer.
+- The access code has to be in the URL query: a system-information request
+  with the code only in the `X-Token` header is refused with HTTP 401. The
+  stream address from `1042` is `http://<printer>:8080/?action=stream`, which
+  the plugin accepts; the stream runs at about 20 frames per second and a
+  status request is still answered in about 25 ms while it runs. The details
+  of one file were identical across reads a minute apart, so the check that a
+  file has not changed is safe on this firmware.
+- The plugin's MQTT close could be a reset on Windows, losing the DISCONNECT,
+  when a reply arrived at the wrong moment (found through a flaky test, not on
+  the printer). It now winds the connection down before closing; the printer
+  closes its side within about 15 ms.
+- Sanitized copies of the printer's replies (names, ids, times, serial number
+  and address replaced) are now test fixtures, and tests run them through the
+  whole stack, including the camera's own framing.
