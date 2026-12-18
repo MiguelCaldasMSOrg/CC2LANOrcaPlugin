@@ -1,0 +1,761 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CC2 LAN</title>
+  <style>
+    body { max-width: 62rem; margin: 1.25rem auto; padding: 0 1rem; }
+    form, .controls { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; }
+    label { display: grid; gap: .25rem; }
+    h3 { margin-bottom: .4rem; }
+    .tables { display: flex; flex-wrap: wrap; gap: 1.5rem; }
+    th, td { padding: .3rem .6rem; text-align: left; }
+    td { overflow-wrap: anywhere; }
+    .canvas { overflow-x: auto; }
+    .secondary { color: var(--orca-muted); }
+    .camera-frame { display: block; max-width: min(100%, 40rem); margin: .75rem 0; }
+    .panel { border: 1px solid var(--orca-border); margin: 1rem 0; padding: .8rem; }
+    .panel > summary { cursor: pointer; font-weight: 600; }
+    .panel form { margin: .7rem 0; }
+    .panel input[type="number"] { width: 7rem; }
+    .warning { border-inline-start: .3rem solid currentColor; padding-inline-start: .6rem; font-weight: 600; }
+    button + button { margin-inline-start: .2rem; }
+    #recording { max-width: min(100%, 40rem); }
+  </style>
+</head>
+<body>
+<h2>Centauri Carbon 2 LAN</h2>
+<p class="secondary">Enable LAN Only on the printer. This plugin uses the local network and never falls back to WAN.</p>
+<details>
+  <summary>Set up OrcaSlicer's Device web controls</summary>
+  <p>Select the Centauri Carbon 2 preset and open its connection settings. Set
+    <strong>Host Type</strong> to <strong>Elegoo Link</strong>, enter the printer IP
+    under <strong>Hostname, IP or URL</strong> and its LAN access code under
+    <strong>API Key / Password</strong>. Test and save in OrcaSlicer, then open
+    <strong>Device</strong> (or <strong>Device (Web)</strong> when printer agents are enabled).</p>
+  <p>The built-in panel provides printer controls and, where supported, live video
+    and time-lapse export. This plugin does not change those connection settings.</p>
+</details>
+<form id="connect">
+  <label>Printer IPv4 address <input id="address" placeholder="192.168.1.50" required></label>
+  <label>LAN access code <input id="code" type="password" maxlength="64" autocomplete="off" required></label>
+  <button id="submit" disabled>Connect</button>
+  <button id="disconnect" type="button" disabled>Disconnect</button>
+</form>
+<p id="status" role="status"></p>
+<div id="monitor" hidden>
+  <h3 id="machine"></h3>
+  <p id="job"></p>
+  <p id="faults" class="warning" hidden></p>
+  <div class="controls">
+    <button type="button" data-action="pause" disabled>Pause print</button>
+    <button type="button" data-action="resume" disabled>Resume print</button>
+    <button type="button" data-action="stop" disabled>Stop print</button>
+    <button type="button" data-action="refill-on" disabled>Enable auto-refill</button>
+    <button type="button" data-action="refill-off" disabled>Disable auto-refill</button>
+  </div>
+  <p id="notice" role="status"></p>
+  <div class="tables">
+    <section>
+      <h3>Temperatures</h3>
+      <table><thead><tr><th>Sensor</th><th>Current</th><th>Target</th></tr></thead><tbody id="temperatures"></tbody></table>
+    </section>
+    <section>
+      <h3>Fans</h3>
+      <table><thead><tr><th>Fan</th><th>Speed</th><th>RPM</th></tr></thead><tbody id="fans"></tbody></table>
+    </section>
+  </div>
+  <p id="hardware" class="secondary"></p>
+  <section class="canvas">
+    <h3>Canvas</h3>
+    <p id="canvas-summary"></p>
+    <table><thead><tr>
+      <th>Canvas</th><th>Tray</th><th>Status</th><th>Material</th><th>Filament</th>
+      <th>Color</th><th>Nozzle range</th><th>Controls</th>
+    </tr></thead><tbody id="trays"></tbody></table>
+  </section>
+  <details class="panel">
+    <summary>Printer controls and calibration</summary>
+    <p id="attributes" class="secondary"></p>
+    <div class="controls">
+      <button data-operation="attributes">Read printer info</button>
+      <button data-operation="set-light" data-on="true">Light on</button>
+      <button data-operation="set-light" data-on="false">Light off</button>
+    </div>
+    <form data-form="set-temperature">
+      <label>Heater <select name="sensor"><option value="extruder">Nozzle</option><option value="heater_bed">Bed</option></select></label>
+      <label>Target (&deg;C; 0 means off) <input name="value" type="number" min="0" max="300" required></label>
+      <button>Set temperature</button>
+    </form>
+    <form data-form="set-fan">
+      <label>Fan <select name="fan"><option value="fan">Part</option><option value="aux_fan">Auxiliary</option><option value="box_fan">Chamber</option></select></label>
+      <label>Speed (%) <input name="value" type="number" min="0" max="100" required></label>
+      <button>Set fan</button>
+    </form>
+    <form data-form="set-speed">
+      <label>Print speed <select name="mode">
+        <option value="0">Silent</option><option value="1" selected>Balanced</option>
+        <option value="2">Sport</option><option value="3">Ludicrous (Frenzy in Elegoo's web panel)</option>
+      </select></label><button>Set print speed</button>
+    </form>
+    <p class="secondary">The printer may return to Balanced at the next filament change or when a print ends, and the value it reports while printing can differ from the mode you chose.</p>
+    <form data-form="home">
+      <label>Home axis <select name="axes"><option value="xyz">All axes</option><option value="x">X</option><option value="y">Y</option><option value="z">Z</option></select></label>
+      <button>Home</button>
+    </form>
+    <form data-form="jog">
+      <label>Jog axis <select name="axes"><option value="z">Z (direction unverified)</option><option value="x">X</option><option value="y">Y</option></select></label>
+      <label>Step (mm) <select name="distance"><option>-5</option><option>-1</option><option selected>1</option><option>5</option></select></label>
+      <button>Jog</button>
+    </form>
+    <p id="z-warning" class="warning" hidden>The Z direction is not verified on this printer. Elegoo's own controls send a
+      negative step to raise the bed toward the nozzle. Use 1 mm steps with the nozzle clear of the plate, watch the
+      machine, and compare the Z position shown above before and after the move.</p>
+    <div class="controls">
+      <button data-operation="level">Bed leveling</button>
+      <button data-operation="vibration">Vibration calibration</button>
+      <button data-operation="pid">PID calibration</button>
+      <button data-operation="self-check">Self-check</button>
+    </div>
+    <form data-form="rename">
+      <label>Printer name <input name="name" maxlength="32" required></label>
+      <button>Rename printer</button>
+    </form>
+  </details>
+  <details class="panel">
+    <summary>Filament and external spool</summary>
+    <div class="controls">
+      <button data-operation="external-filament">Read external spool</button>
+      <button data-operation="feed">Load external spool</button>
+      <button data-operation="retract">Unload external spool</button>
+    </div>
+    <p id="external-info" class="secondary"></p>
+    <form id="material-form">
+      <label>Spool <select name="slot" id="material-slot"><option value="external">External spool</option></select></label>
+      <label>Brand <input name="brand" maxlength="32" required></label>
+      <label>Filament <select name="name" id="material-name" required><option value="">Choose a filament</option><!--materials--></select></label>
+      <label>Color <input name="color" type="color" value="#606060"></label>
+      <button>Set filament metadata</button>
+    </form>
+    <p id="material-derived" class="secondary"></p>
+  </details>
+  <details class="panel">
+    <summary>Assign Canvas material in OrcaSlicer</summary>
+    <p class="secondary">Match the reported tray material to an existing OrcaSlicer preset for a project filament slot. This does not write to the printer or change project colors. Assigning a preset switches OrcaSlicer's Filament tab to it, and OrcaSlicer may ask what to do with unsaved filament changes.</p>
+    <form id="sync-find">
+      <label>Canvas tray <select id="sync-tray" required></select></label>
+      <button>Find matching presets</button>
+    </form>
+    <p id="sync-status" role="status"></p>
+    <form id="sync-assign" hidden>
+      <label>Project filament slot <select id="sync-slot" required></select></label>
+      <label>Existing preset <select id="sync-preset" required></select></label>
+      <button>Assign preset</button>
+    </form>
+  </details>
+  <details class="panel" open>
+    <summary>Upload, files, and printing</summary>
+    <form id="upload-form">
+      <label>Sliced G-code <input id="upload-file" type="file" accept=".gcode,.gcode.3mf" required></label>
+      <button>Upload without starting</button>
+      <button type="button" id="cancel-transfer" disabled>Cancel transfer</button>
+    </form>
+    <p id="transfer-status" role="status"></p>
+    <button id="inspect-upload" hidden>Inspect uploaded file</button>
+    <form id="files-form">
+      <label>Storage <select id="storage"><option value="local">Internal</option><option value="u-disk">USB</option></select></label>
+      <label>USB folder <input id="folder" value="/" disabled></label>
+      <button>List files</button>
+      <button type="button" data-operation="capacity">Storage capacity</button>
+    </form>
+    <p id="capacity" class="secondary"></p>
+    <p id="file-page" class="secondary"></p>
+    <div class="controls"><button id="previous-files" disabled>Previous</button><button id="more-files" disabled>Next</button></div>
+    <div class="canvas"><table>
+      <thead><tr><th>File</th><th>Bytes</th><th>Layers</th><th>Inspect</th></tr></thead><tbody id="files"></tbody>
+    </table></div>
+    <div id="file-detail" hidden>
+      <h3 id="filename"></h3>
+      <p id="file-info"></p>
+      <div class="controls"><button id="download-file">Download file</button><button id="delete-file">Delete file</button></div>
+      <form id="print-form">
+        <p id="print-method"></p>
+        <label><input id="use-canvas" type="checkbox" checked> Use Canvas</label>
+        <div id="tool-mapping"></div>
+        <label>Build plate side <select id="bed-side"><option value="A">A</option><option value="B">B</option></select></label>
+        <label><input id="auto-level" type="checkbox" checked> Bed check / leveling</label>
+        <label><input id="timelapse" type="checkbox"> Record time-lapse</label>
+        <button id="start-print" disabled>Confirm and start print</button>
+        <p id="level-offer" class="warning" hidden>The printer has no saved bed-leveling data and refused to start.
+          Starting with forced bed leveling heats the bed and probes it first, which takes several minutes.
+          <button id="start-forced" type="button">Start with forced bed leveling</button></p>
+      </form>
+    </div>
+  </details>
+  <details class="panel">
+    <summary>Print history and recorded time-lapses</summary>
+    <button data-operation="history">Load print history</button>
+    <p class="secondary">Times come from the printer's own clock (shown as UTC). Deleting a history entry does not delete its time-lapse video from the printer. The printer does not send a file it is printing, and a download of a missing file waits until the printer gives up.</p>
+    <div class="canvas"><table>
+      <thead><tr><th>Print</th><th>Status</th><th>Started (printer clock)</th><th>Recording and history</th></tr></thead><tbody id="history"></tbody>
+    </table></div>
+  </details>
+  <section id="download-ready" hidden>
+    <h3>Printer download</h3>
+    <p id="download-progress" role="status"></p>
+    <a id="save-download" hidden>Save file</a>
+    <video id="recording" controls muted hidden aria-label="Recorded printer time-lapse"></video>
+  </section>
+</div>
+<section>
+  <h3>LAN camera</h3>
+  <p class="secondary">The printer serves this feed without the LAN access code.
+    Use a trusted network. Capture still keeps one frame in this tab, not on disk.</p>
+  <div class="controls">
+    <button id="start-camera" type="button" disabled>Start camera</button>
+    <button id="stop-camera" type="button" disabled>Stop camera</button>
+    <button id="capture" type="button" disabled>Capture still</button>
+  </div>
+  <p id="camera-status" role="status"></p>
+  <div id="preview"></div>
+  <figure id="still" hidden>
+    <figcaption>Captured frame</figcaption>
+    <div id="photo"></div>
+    <a id="save-photo" download="cc2-still.jpg">Save photo</a>
+  </figure>
+</section>
+<script>
+const ui = id => document.getElementById(id);
+const controls = [...document.querySelectorAll("button[data-action]")];
+const value = (number, unit = "") => number == null ? "\u2014" : `${number}${unit}`;
+const settings = {on: "On", off: "Off", unknown: "Unknown"};
+let cameraPhase = "stopped";
+let cameraFrame = 0;
+let cameraGeneration = 0;
+let waitingForFrame = false;
+let previewImage = null;
+let current = null;
+let mappingKey = "";
+let slotKey = "";
+let syncSlotKey = "";
+let syncKey = "";
+let selectedUpload = null;
+let requestedOffset = -1;
+let download = null;
+let fileOffsets = [];
+let shownPage = null;
+const transferChunk = 256 * 1024;
+const dispatch = (operation, values = {}) => orca.postMessage({action: "operation", operation, ...values});
+const busy = state => state.action_pending || state.transfer_busy || Boolean(state.upload);
+const unitsIn = snapshot => (snapshot?.canvas?.units || []).filter(unit => unit.connected === true);
+function actionButton(label, invoke, disabled = false) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = label;
+    button.onclick = invoke;
+    button.disabled = disabled;
+    return button;
+}
+
+function option(label, value) {
+    const item = document.createElement("option");
+    item.textContent = label;
+    item.value = value;
+    return item;
+}
+async function showFrame(frame) {
+    const generation = cameraGeneration;
+    try {
+        if (cameraPhase !== "live" || !frame.jpeg) return;
+        cameraFrame = frame.sequence;
+        const image = new Image();
+        image.className = "camera-frame";
+        image.alt = "Live printer camera";
+        image.src = "data:image/jpeg;base64," + frame.jpeg;
+        await image.decode();
+        if (generation !== cameraGeneration || cameraPhase !== "live") return;
+        previewImage = image;
+        ui("preview").replaceChildren(image);
+        ui("capture").disabled = false;
+    } catch (error) {
+        if (generation === cameraGeneration) ui("camera-status").textContent = "The camera frame could not be displayed.";
+    } finally {
+        if (generation === cameraGeneration) waitingForFrame = false;
+    }
+}
+function populate(id, rows, emptyLabel, columns) {
+    const body = ui(id);
+    if (!rows.length) {
+        const cell = document.createElement("td");
+        cell.colSpan = columns;
+        cell.textContent = emptyLabel;
+        const row = document.createElement("tr");
+        row.append(cell);
+        body.replaceChildren(row);
+        return;
+    }
+    body.replaceChildren(...rows.map(fields => {
+        const row = document.createElement("tr");
+        for (const field of fields) {
+            const cell = document.createElement("td");
+            if (field instanceof HTMLElement) cell.append(field);
+            else cell.textContent = field;
+            row.append(cell);
+        }
+        return row;
+    }));
+}
+function renderCanvas(canvas, error, disabled) {
+    if (!canvas) {
+        ui("canvas-summary").textContent = error || "Canvas information is unavailable.";
+        populate("trays", [], "No tray data", 8);
+        return;
+    }
+    const units = canvas.units.filter(unit => unit.connected === true);
+    const active = units.some(unit => unit.id === canvas.active_canvas && unit.trays.some(tray => tray.id === canvas.active_tray && tray.state !== "Empty"))
+        ? `Canvas ${canvas.active_canvas}, tray ${canvas.active_tray}` : "No active tray reported";
+    const refill = canvas.auto_refill == null ? settings.unknown : canvas.auto_refill ? settings.on : settings.off;
+    ui("canvas-summary").textContent = `${units.length} connected \u00b7 ${active} \u00b7 Auto-refill: ${refill}`;
+    populate("trays", units.flatMap(unit => unit.trays.map(tray => {
+        const actions = document.createElement("span");
+        const target = {canvas: unit.id, tray: tray.id};
+        actions.append(
+            actionButton("Load", () => dispatch("canvas-load", target), disabled || !["Pre-loaded", "Loaded"].includes(tray.state)),
+            actionButton("Unload", () => dispatch("canvas-unload", target), disabled),
+        );
+        return [
+        unit.id, tray.id, tray.state, tray.material || value(null),
+        [tray.brand, tray.name || tray.code].filter(Boolean).join(" ") || value(null),
+        tray.color || value(null),
+        tray.min_temp != null && tray.max_temp != null ? `${tray.min_temp}\u2013${tray.max_temp} \u00b0C` : value(null), actions,
+        ];
+    })), "No connected trays reported", 8);
+}
+
+function selectSlots(snapshot) {
+    const trays = unitsIn(snapshot).flatMap(unit => unit.trays.map(tray => ({...tray, canvas: unit.id})));
+    const slot = ui("material-slot");
+    const key = JSON.stringify(trays.map(tray => [tray.canvas, tray.id]));
+    if (slotKey !== key) {
+        slotKey = key;
+        const selected = slot.value;
+        slot.replaceChildren(option("External spool", "external"), ...trays.map(tray =>
+            option(`Canvas ${tray.canvas}, tray ${tray.id}`, `${tray.canvas}:${tray.id}`)));
+        slot.value = [...slot.options].some(item => item.value === selected) ? selected : "external";
+    }
+    return trays;
+}
+
+function showDerived() {
+    const choice = ui("material-name").selectedOptions[0];
+    ui("material-derived").textContent = choice?.value
+        ? `${choice.dataset.type} \u00b7 Elegoo code ${choice.dataset.code} \u00b7 nozzle ${choice.dataset.min}\u2013${choice.dataset.max} \u00b0C` : "";
+}
+
+function showMaterial() {
+    if (!current) return;
+    const fields = ui("material-form").elements;
+    const slot = fields.slot.value;
+    const trays = selectSlots(current.snapshot);
+    const tray = trays.find(item => `${item.canvas}:${item.id}` === slot);
+    const ext = current.filament;
+    const data = slot === "external"
+        ? {brand: ext?.brand, name: ext?.filament_name, color: ext?.filament_color}
+        : tray || {};
+    fields.brand.value = data.brand || "";
+    fields.name.value = [...fields.name.options].some(item => item.value === data.name) ? data.name : "";
+    fields.color.value = /^#[0-9a-f]{6}$/i.test(data.color || "") ? data.color : "#606060";
+    showDerived();
+}
+
+// The offsets of the pages before the one on screen, derived from the pages the printer actually
+// returned, so a refused request or a double click cannot put the stack out of step.
+function trackPage(files) {
+    if (!files) {
+        shownPage = null;
+        fileOffsets = [];
+        return;
+    }
+    const key = `${files.storage}\u0000${files.folder}`;
+    if (!shownPage || shownPage.key !== key || files.offset === 0) fileOffsets = [];
+    else if (files.offset > shownPage.offset) fileOffsets.push(shownPage.offset);
+    else if (files.offset < shownPage.offset) {
+        while (fileOffsets.length && fileOffsets[fileOffsets.length - 1] >= files.offset) fileOffsets.pop();
+    }
+    shownPage = {key, offset: files.offset};
+}
+
+function renderFiles(state, disabled) {
+    const files = state.files;
+    trackPage(files);
+    const detail = state.file_detail;
+    const history = state.history;
+    const trays = selectSlots(state.snapshot).filter(tray => tray.state === "Loaded" || tray.state === "Pre-loaded");
+    ui("inspect-upload").hidden = !state.uploaded;
+    ui("inspect-upload").disabled = disabled;
+    ui("previous-files").disabled = disabled || !files || files.offset === 0;
+    ui("more-files").disabled = disabled || !files?.more;
+    ui("capacity").textContent = state.capacity ? `Used ${state.capacity.used.toLocaleString()} of ${state.capacity.total.toLocaleString()} bytes` : "";
+    ui("file-page").textContent = files ? `${files.storage} ${files.folder} \u00b7 Page ${fileOffsets.length + 1}` : "";
+    populate("files", (files?.entries || []).map(file => [
+        file.folder ? `${file.name}/` : file.name, value(file.size), value(file.layers),
+        file.folder
+            ? actionButton("Open", () => {ui("folder").value = file.path; list(files.storage, file.path, 0);}, disabled || files.storage !== "u-disk")
+            : actionButton("Inspect", () => dispatch("inspect-file", {storage: files.storage, path: file.path}), disabled),
+    ]), "No files listed", 4);
+    ui("file-detail").hidden = !detail;
+    if (detail) {
+        ui("filename").textContent = detail.name;
+        ui("file-info").textContent = `${value(detail.size, " bytes")} \u00b7 ${value(detail.layers, " layers")} \u00b7 ${value(detail.seconds, " s")}`;
+    }
+    const key = JSON.stringify([detail, trays.map(tray => [tray.canvas, tray.id, tray.material, tray.color])]);
+    if (key !== mappingKey) {
+        mappingKey = key;
+        ui("tool-mapping").replaceChildren(...(detail?.tools || []).map(tool => {
+            const label = document.createElement("label");
+            label.textContent = `Tool T${tool.tool} ${tool.name || ""} ${tool.color || ""}`;
+            const select = document.createElement("select");
+            select.dataset.tool = tool.tool;
+            select.append(option("Choose occupied tray", ""), ...trays.map(tray =>
+                option(`Canvas ${tray.canvas}, tray ${tray.id} ${tray.material} ${tray.color}`, `${tray.canvas}:${tray.id}`)));
+            label.append(select);
+            return label;
+        }));
+    }
+    ui("print-form").hidden = !detail?.printable;
+    ui("print-method").textContent = detail?.tools ? "Choose an occupied Canvas tray for every sliced tool." : "The printer did not provide sliced-tool metadata.";
+    ui("start-print").disabled = disabled || !detail?.tools || !state.snapshot?.idle;
+    ui("level-offer").hidden = !detail || state.level_offer !== detail.path;
+    ui("start-forced").disabled = ui("start-print").disabled;
+    ui("download-file").disabled = disabled;
+    const settled = Boolean(state.snapshot?.idle || state.snapshot?.finished);
+    ui("delete-file").disabled = disabled || !settled;
+    updateMappingVisibility();
+    populate("history", history.map(row => {
+        const actions = document.createElement("span");
+        const blocked = disabled || !settled;
+        if (row.video && row.video_status === 1) {
+            actions.append(actionButton("Generate time-lapse", () => dispatch("generate-video", {id: row.id}), blocked));
+        } else if (row.video && row.video_status === 2) {
+            actions.append(actionButton("Get time-lapse", () => dispatch("download-video", {id: row.id}), blocked));
+        }
+        actions.append(actionButton("Delete history entry", () => dispatch("delete-history", {id: row.id}), blocked));
+        return [
+            row.name, {0: "Other", 1: "Completed", 2: "Canceled", 3: "Canceled", 4: "Printing", 5: "Paused"}[row.status] || value(row.status),
+            row.began ? new Date(row.began * 1000).toLocaleString(undefined, {timeZone: "UTC"}) : value(null), actions,
+        ];
+    }), "No history loaded", 4);
+}
+
+function renderSync(state, disabled) {
+    const tray = ui("sync-tray");
+    const trays = unitsIn(state.snapshot).flatMap(unit => unit.trays
+        .filter(item => item.material && ["Pre-loaded", "Loaded"].includes(item.state))
+        .map(item => ({id: `${unit.id}:${item.id}`, label: `Canvas ${unit.id}, tray ${item.id}: ${item.material}`})));
+    const slotsKey = JSON.stringify(trays);
+    if (slotsKey !== syncSlotKey) {
+        syncSlotKey = slotsKey;
+        const selected = tray.value;
+        tray.replaceChildren(...trays.map(item => option(item.label, item.id)));
+        if (trays.some(item => item.id === selected)) tray.value = selected;
+    }
+    const match = state.slicer_sync;
+    const sameTray = match && tray.value === `${match.canvas}:${match.tray_id}`;
+    const key = JSON.stringify(sameTray ? match : null);
+    if (syncKey !== key) {
+        syncKey = key;
+        ui("sync-slot").replaceChildren(...(sameTray ? match.slots : []).map((name, index) => option(`${index + 1}: ${name}`, index + 1)));
+        ui("sync-preset").replaceChildren(...(sameTray ? match.presets : []).map(name => option(name, name)));
+    }
+    ui("sync-status").textContent = sameTray && !match.presets.length ? "No compatible preset matches the reported material." : "";
+    ui("sync-find").querySelector("button").disabled = disabled || !trays.length;
+    ui("sync-assign").hidden = !sameTray || !match.slots.length || !match.presets.length;
+    ui("sync-assign").querySelector("button").disabled = disabled;
+}
+
+function updateMappingVisibility() {
+    ui("tool-mapping").hidden = !ui("use-canvas").checked;
+    for (const select of ui("tool-mapping").querySelectorAll("select")) select.required = ui("use-canvas").checked;
+}
+
+function updateJog() {
+    const form = document.querySelector('[data-form="jog"]');
+    const unverified = form.elements.axes.value === "z" && current?.z_jog_verified !== true;
+    ui("z-warning").hidden = !unverified;
+    for (const item of form.elements.distance.options) item.disabled = unverified && Math.abs(Number(item.value)) !== 1;
+    if (form.elements.distance.selectedOptions[0]?.disabled) form.elements.distance.value = "1";
+}
+
+async function feedUpload(stage) {
+    const file = selectedUpload;
+    if (!file || stage?.phase !== "staging" || stage.bytes === requestedOffset) return;
+    requestedOffset = stage.bytes;
+    if (stage.bytes === file.size) {
+        orca.postMessage({action: "upload-end", id: stage.id});
+        selectedUpload = null;
+        return;
+    }
+    try {
+        const part = new Uint8Array(await file.slice(stage.bytes, stage.bytes + transferChunk).arrayBuffer());
+        if (selectedUpload !== file) return;
+        let binary = "";
+        for (let from = 0; from < part.length; from += 8192) binary += String.fromCharCode(...part.subarray(from, from + 8192));
+        orca.postMessage({action: "upload-chunk", id: stage.id, offset: stage.bytes, data: btoa(binary)});
+    } catch (error) {
+        selectedUpload = null;
+        ui("transfer-status").textContent = "Could not read the selected file.";
+        orca.postMessage({action: "cancel-transfer"});
+    }
+}
+
+function clearDownload() {
+    const player = ui("recording");
+    player.removeAttribute("src");
+    player.hidden = true;
+    ui("save-download").removeAttribute("href");
+    ui("save-download").hidden = true;
+    if (download?.url) URL.revokeObjectURL(download.url);
+    download = null;
+    ui("download-ready").hidden = true;
+}
+
+function showDownload(info) {
+    if (info?.id === download?.id) return;
+    clearDownload();
+    if (!info) return;
+    ui("download-ready").hidden = false;
+    download = {...info, chunks: [], offset: 0};
+    ui("download-progress").textContent = `Preparing ${info.filename}...`;
+    orca.postMessage({action: "download-chunk", id: info.id, offset: 0});
+}
+
+function receiveDownload(data) {
+    if (!download || data.id !== download.id || data.offset !== download.offset) return;
+    const buffer = Uint8Array.from(atob(data.data), char => char.charCodeAt(0));
+    if (buffer.length !== Math.min(transferChunk, download.bytes - download.offset)) {
+        clearDownload();
+        ui("notice").textContent = "The downloaded file was incomplete.";
+        return;
+    }
+    download.chunks.push(buffer);
+    download.offset += buffer.length;
+    if (download.offset < download.bytes) {
+        orca.postMessage({action: "download-chunk", id: download.id, offset: download.offset});
+        return;
+    }
+    download.url = URL.createObjectURL(new Blob(download.chunks, {type: download.video ? "video/mp4" : "application/octet-stream"}));
+    download.chunks = [];
+    const link = ui("save-download");
+    link.href = download.url;
+    link.download = download.filename;
+    link.hidden = false;
+    ui("download-progress").textContent = download.filename;
+    if (download.video) {
+        ui("recording").src = download.url;
+        ui("recording").hidden = false;
+    }
+}
+
+orca.onMessage(state => {
+    if (state.kind === "camera-frame") {
+        showFrame(state);
+        return;
+    }
+    if (state.kind === "download-chunk") {
+        receiveDownload(state);
+        return;
+    }
+    if (state.kind === "upload-ack") {
+        ui("transfer-status").textContent = `Reading selected file: ${Math.floor(state.upload.bytes * 100 / state.upload.total)}%`;
+        feedUpload(state.upload);
+        return;
+    }
+    const previousFilament = current?.filament;
+    current = state;
+    ui("status").textContent = state.message;
+    ui("notice").textContent = state.notice;
+    const disconnected = state.phase === "disconnected";
+    if (cameraPhase !== state.camera_phase) cameraGeneration++;
+    cameraPhase = state.camera_phase;
+    const cameraStopped = cameraPhase === "stopped";
+    ui("submit").disabled = ui("code").disabled = !disconnected;
+    ui("address").disabled = !disconnected || !cameraStopped;
+    if (ui("address").disabled) ui("address").value = state.address;
+    ui("disconnect").disabled = disconnected || state.phase === "disconnecting";
+    ui("camera-status").textContent = state.camera_message;
+    ui("start-camera").disabled = !cameraStopped;
+    ui("stop-camera").disabled = cameraStopped || cameraPhase === "stopping";
+    if (cameraPhase !== "live") {
+        waitingForFrame = false;
+        previewImage = null;
+        ui("capture").disabled = true;
+        ui("preview").replaceChildren();
+        ui("photo").replaceChildren();
+        ui("save-photo").removeAttribute("href");
+        ui("still").hidden = true;
+    }
+    const snapshot = state.snapshot;
+    ui("monitor").hidden = !snapshot;
+    const disabled = !snapshot || busy(state);
+    const pendingControls = state.controls_pending || [];
+    for (const button of controls) {
+        const action = button.dataset.action;
+        const printControl = ["pause", "resume", "stop"].includes(action);
+        const waiting = printControl ? (action === "stop" ? pendingControls.includes("stop") : pendingControls.length > 0) : disabled;
+        button.disabled = !snapshot || waiting || !snapshot.actions.includes(action);
+    }
+    for (const input of document.querySelectorAll("[data-operation], [data-form] button, #material-form button, #files-form button:not([data-operation]), #upload-form button:not(#cancel-transfer), #upload-file")) {
+        input.disabled = disabled;
+    }
+    ui("cancel-transfer").disabled = !(state.upload || state.transfer_busy);
+    ui("transfer-status").textContent = state.upload
+        ? `${state.upload.phase === "sending" ? "Sending to printer" : "Reading selected file"}: ${Math.floor(state.upload.bytes * 100 / state.upload.total)}%`
+        : state.transfer_busy ? "Retrieving a file from the printer..." : "";
+    if (state.phase !== "connected") selectedUpload = null;
+    feedUpload(state.upload);
+    showDownload(state.download);
+    if (!snapshot) return;
+    ui("machine").textContent = state.stale ? `${snapshot.state} (not updating)` : snapshot.state;
+    const job = snapshot.job;
+    ui("job").textContent = job.filename
+        ? `${job.filename} \u00b7 ${value(job.progress, "%")} \u00b7 Layer ${value(job.layer)}/${value(job.total_layers)} \u00b7 ${value(job.remaining_seconds, " s")} remaining`
+        : "No current print file reported";
+    populate("temperatures", Object.entries(snapshot.temperatures).map(([label, sensor]) =>
+        [label, value(sensor.current, " \u00b0C"), value(sensor.target, " \u00b0C")]), "No temperature data", 3);
+    populate("fans", Object.entries(snapshot.fans).map(([label, fan]) =>
+        [label, value(fan.speed), value(fan.rpm)]), "No fan data", 3);
+    const position = ["x", "y", "z"].map(axis => `${axis.toUpperCase()} ${value(snapshot.position[axis], " mm")}`);
+    const sensor = snapshot.filament_detected === true ? "filament present" : snapshot.filament_detected === false ? "no filament" : "\u2014";
+    ui("hardware").textContent = `${position.join(" \u00b7 ")} \u00b7 Light: ${value(snapshot.light)} \u00b7 Speed mode: ${value(snapshot.speed_mode)} (as reported)`
+        + ` \u00b7 Filament sensor: ${sensor} \u00b7 State ${value(snapshot.state_code)}/${value(snapshot.substate_code)}`;
+    ui("faults").hidden = !snapshot.faults.length;
+    ui("faults").textContent = snapshot.faults.length
+        ? "The printer reports: " + snapshot.faults.map(fault => `${fault.label} (${fault.code})`).join(", ") : "";
+    renderCanvas(snapshot.canvas, snapshot.canvas_error, disabled || !snapshot.idle);
+    ui("attributes").textContent = state.attributes
+        ? [state.attributes.name, state.attributes.model, state.attributes.firmware].filter(Boolean).join(" \u00b7 ") : "";
+    ui("external-info").textContent = state.filament
+        ? [state.filament.brand, state.filament.filament_name, state.filament.filament_code].filter(Boolean).join(" \u00b7 ") : "";
+    renderFiles(state, disabled);
+    renderSync(state, disabled);
+    updateJog();
+    if (previousFilament !== state.filament && ui("material-slot").value === "external" && state.filament
+        && JSON.stringify(previousFilament) !== JSON.stringify(state.filament)) showMaterial();
+});
+ui("connect").addEventListener("submit", event => {
+    event.preventDefault();
+    ui("submit").disabled = true;
+    orca.postMessage({action: "connect", address: ui("address").value, accessCode: ui("code").value});
+    ui("code").value = "";
+});
+ui("disconnect").onclick = () => orca.postMessage({action: "disconnect"});
+ui("start-camera").onclick = () => {
+    if (!ui("address").reportValidity()) return;
+    ui("start-camera").disabled = true;
+    orca.postMessage({action: "start-camera", address: ui("address").value});
+};
+ui("stop-camera").onclick = () => orca.postMessage({action: "stop-camera"});
+ui("capture").onclick = () => {
+    if (cameraPhase === "live" && previewImage) {
+        const still = previewImage.cloneNode();
+        still.alt = "Captured printer camera frame";
+        ui("photo").replaceChildren(still);
+        ui("save-photo").href = still.src;
+        ui("still").hidden = false;
+    }
+};
+setInterval(() => {
+    if (cameraPhase === "live" && !document.hidden && !waitingForFrame) {
+        waitingForFrame = true;
+        orca.postMessage({action: "camera-frame", after: cameraFrame});
+    }
+}, 250);
+for (const button of controls) {
+    button.onclick = () => orca.postMessage({action: button.dataset.action});
+}
+for (const button of document.querySelectorAll("[data-operation]")) {
+    button.onclick = () => dispatch(button.dataset.operation, "on" in button.dataset ? {on: button.dataset.on === "true"} : {});
+}
+for (const form of document.querySelectorAll("[data-form]")) {
+    form.onsubmit = event => {
+        event.preventDefault();
+        const data = Object.fromEntries(new FormData(form));
+        for (const key of ["value", "mode", "distance"]) if (key in data) data[key] = Number(data[key]);
+        dispatch(form.dataset.form, data);
+    };
+}
+ui("material-slot").onchange = showMaterial;
+ui("material-name").onchange = showDerived;
+ui("material-form").onsubmit = event => {
+    event.preventDefault();
+    const data = Object.fromEntries(new FormData(ui("material-form")));
+    if (data.slot === "external") dispatch("external-material", data);
+    else {
+        [data.canvas, data.tray] = data.slot.split(":").map(Number);
+        dispatch("canvas-material", data);
+    }
+};
+ui("sync-tray").onchange = () => renderSync(current, busy(current));
+ui("sync-find").onsubmit = event => {
+    event.preventDefault();
+    const [canvas, tray] = ui("sync-tray").value.split(":").map(Number);
+    dispatch("sync-options", {canvas, tray});
+};
+ui("sync-assign").onsubmit = event => {
+    event.preventDefault();
+    dispatch("sync-assign", {slot: Number(ui("sync-slot").value), preset: ui("sync-preset").value});
+};
+ui("storage").onchange = () => {ui("folder").disabled = ui("storage").value === "local";};
+const list = (storage, folder, offset) => dispatch("list-files", {storage, folder, offset});
+ui("files-form").onsubmit = event => {
+    event.preventDefault();
+    list(ui("storage").value, ui("folder").value, 0);
+};
+ui("previous-files").onclick = () => {
+    const files = current.files;
+    list(files.storage, files.folder, fileOffsets.length ? fileOffsets[fileOffsets.length - 1] : Math.max(0, files.offset - files.entries.length));
+};
+ui("more-files").onclick = () => {
+    const files = current.files;
+    list(files.storage, files.folder, files.next_offset);
+};
+ui("upload-form").onsubmit = event => {
+    event.preventDefault();
+    selectedUpload = ui("upload-file").files[0];
+    if (!selectedUpload) return;
+    requestedOffset = -1;
+    orca.postMessage({action: "upload-begin", name: selectedUpload.name, size: selectedUpload.size});
+};
+ui("cancel-transfer").onclick = () => {
+    selectedUpload = null;
+    orca.postMessage({action: "cancel-transfer"});
+};
+ui("inspect-upload").onclick = () => dispatch("inspect-file", {storage: "local", path: current.uploaded});
+ui("download-file").onclick = () => dispatch("download-file", {file: current.file_detail.path});
+ui("delete-file").onclick = () => dispatch("delete-file", {file: current.file_detail.path});
+ui("use-canvas").onchange = updateMappingVisibility;
+function startPrint(forceLevel) {
+    const canvas = ui("use-canvas").checked;
+    const mapping = canvas ? [...ui("tool-mapping").querySelectorAll("select")].map(select => {
+        const [canvas_id, tray_id] = select.value.split(":").map(Number);
+        return {t: Number(select.dataset.tool), canvas_id, tray_id};
+    }) : [];
+    dispatch("start-print", {
+        file: current.file_detail.path, canvas, mapping, bed: ui("bed-side").value,
+        level: ui("auto-level").checked, timelapse: ui("timelapse").checked, force_level: forceLevel,
+    });
+}
+ui("print-form").onsubmit = event => {
+    event.preventDefault();
+    startPrint(false);
+};
+ui("start-forced").onclick = () => {
+    if (ui("print-form").reportValidity()) startPrint(true);
+};
+document.querySelector('[data-form="jog"]').addEventListener("change", updateJog);
+setInterval(() => orca.postMessage({action: "alive"}), 5000);
+orca.postMessage({action: "ready"});
+</script>
+</body>
+</html>

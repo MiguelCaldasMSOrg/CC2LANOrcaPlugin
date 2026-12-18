@@ -1,0 +1,60 @@
+# Security policy
+
+## Reporting a problem
+
+Please report a suspected vulnerability privately, not in a public issue.
+Use **Report a vulnerability** on the repository's **Security** tab (GitHub
+private vulnerability reporting). If that option is not available, open an
+issue that says only that you have a security report and ask for a private
+way to send it; do not include details, access codes or addresses.
+
+Only the latest release (currently 0.4.x) is supported.
+
+## Trust model
+
+The plugin is for a Centauri Carbon 2 on a **trusted local network** in LAN
+Only mode. It never uses a cloud service and never falls back to WAN.
+
+- The CC2's LAN protocol is cleartext: MQTT on port 1883, HTTP on port 80 and
+  an unauthenticated camera stream on port 8080. Anyone who can observe or
+  spoof traffic on that network can read the access code and what is sent.
+  The access code also appears in the query string of the system-information
+  and download requests, which is how Elegoo's own software sends it.
+- Only dotted-decimal private IPv4 addresses (10/8, 172.16/12, 192.168/16)
+  are ever contacted. There is no DNS, no proxy, no redirect following and no
+  discovery broadcast, and the access code is never sent to the camera port.
+- The plugin does not store the access code. It lives in memory for the
+  session and is cleared when the session ends.
+- OrcaSlicer's own confirmation dialog, requested by the plugin's Python code
+  and not by the web page, is required before every command that changes the
+  printer, including uploads. Only the exact answer "Yes" proceeds, and an
+  unacknowledged command is never retried automatically.
+- Printer-supplied text is sanitized before it is stored, shown, placed in a
+  dialog or used in a file name. Size, rate and time limits bound what a
+  hostile or broken printer can make the plugin do.
+- The tab's page carries a Content-Security-Policy that allows only its own
+  script and blocks every network request, as defense in depth. It also
+  contains no dynamic code sinks.
+- OrcaSlicer's permission model is an audit policy, not a sandbox, and
+  OrcaSlicer's plugin package folder is shared by every plugin. A malicious
+  plugin or package in that folder is outside what this plugin can defend.
+
+## Known limits
+
+- Cleartext transport and the access code in URL queries (above); whether
+  Elegoo's firmware accepts the code in the header alone is untested.
+- `paho-mqtt` is pinned to the exact version `2.1.0`. The plugin relies on
+  some of its internals (proxy lookup, socket creation and packet reads), so
+  upgrading is a deliberate change that needs its tests re-run. OrcaSlicer
+  installs it without hash checking into the shared package folder.
+- Free-text values sent to the printer (printer name, brand) are limited to
+  letters, digits, spaces and `. _ - +`; how the firmware treats other
+  characters has not been tested.
+- The plugin has not yet been exercised against a real printer or loaded in a
+  real OrcaSlicer, so behavior that depends on either is unverified. See the
+  README and the capability notes.
+
+## Handling secrets
+
+Do not put access codes, serial numbers or IP addresses in issues, logs or
+test fixtures. The repository holds none; `.gitignore` excludes `.env` files.
