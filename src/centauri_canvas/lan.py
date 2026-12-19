@@ -82,13 +82,14 @@ class Method(IntEnum):
 
 # Acknowledgement limits in seconds. The vendor LAN panel allows 5s by default, 60s for
 # pause/resume/stop, 300s for feed/retract and Canvas load/unload, 50s to home, 25s to move
-# and 30s for file and history lists; a few shorter calls keep the plugin's own larger value.
+# and 30s for file and history lists; a few calls keep the plugin's own value. Home waits 120s:
+# a real printer takes about 50s to home all axes and acknowledges only when it has finished.
 _ACK_SECONDS = {
     Method.STATUS: 8.0, Method.ATTRIBUTES: 8.0, Method.START: 15.0,
     Method.PAUSE: 60.0, Method.STOP: 60.0, Method.RESUME: 60.0,
     Method.FEED: 300.0, Method.RETRACT: 300.0,
     Method.CANVAS_LOAD: 300.0, Method.CANVAS_UNLOAD: 300.0,
-    Method.HOME: 50.0, Method.MOVE: 25.0,
+    Method.HOME: 120.0, Method.MOVE: 25.0,
     Method.LEVEL: 15.0, Method.VIBRATION: 15.0, Method.PID: 15.0, Method.SELF_CHECK: 15.0,
     Method.FILES: 30.0, Method.HISTORY: 30.0, Method.FILE_DETAIL: 10.0,
     Method.DELETE_FILE: 10.0, Method.DELETE_HISTORY: 10.0, Method.EXPORT_TIMELAPSE: 15.0,

@@ -15,7 +15,7 @@ import warnings
 from contextlib import ExitStack, redirect_stderr, suppress
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from threading import Event, Thread, current_thread
+from threading import Event, Thread, Timer, current_thread
 from unittest.mock import patch
 
 import support  # installs the strict stand-in for OrcaSlicer's orca module; must come first
@@ -794,6 +794,15 @@ class ConfirmationMatrixTests(PageTestCase):
         support.settle(tab)
         self.assertEqual([call.method for call in session.calls if call.method in _WRITES], [Method.FANS])
 
+    def test_home_asks_with_the_warning_about_heating_and_fans(self):
+        scenario = next(scenario for scenario in _scenarios() if scenario[0] == "home")
+        self.run_scenario(scenario, "yes")
+        [dialog] = support.host.dialogs.calls
+        self.assertEqual(
+            dialog.text,
+            "Home XYZ? The printer may heat the nozzle and run its fans while homing. Make sure the printer is clear.",
+        )
+
     def test_reads_never_ask_for_confirmation(self):
         session = support.FakeSession({
             Method.STATUS: support.IDLE_STATUS, Method.FILES: {"file_list": [], "total": 0},
@@ -1240,6 +1249,288 @@ class StartPrintTests(PageTestCase):
         self.assertIn("Forced bed leveling", tab.last_state["notice"])
 
 
+class UploadObserverTests(PageTestCase):
+    """A file uploaded with OrcaSlicer's own Print button is found in the printer's file list and offered in the tab."""
+
+    EVENTS = support.LifecycleEvent
+    CODES = support.LifecycleEvtCode
+    OLD = {"filename": "benchy.gcode", "size": 1000, "create_time": 100, "layer": 10}
+    NEW = {"filename": "plate_1.gcode", "size": 4482, "create_time": 200, "layer": 20}
+    OTHER = {"filename": "frame_2.gcode.3mf", "size": 9000, "create_time": 210, "layer": 30}
+    LOG = "Elegoo Centauri Carbon 2 with Canvas LAN: OrcaSlicer upload event {}, code {}\n"
+    LIST = "Choose the file in the list under Upload, files, and printing."
+    OFFERED = "OrcaSlicer uploaded {}. Choose the filament and start it under Upload, files, and printing."
+    TOAST = (
+        "plate_1.gcode was uploaded to the printer. "
+        "Open the Elegoo Centauri Carbon 2 with Canvas LAN tab to choose filament and start."
+    )
+    NONE = "OrcaSlicer finished an upload, but the printer's file list shows no new G-code file. " + LIST
+    SEVERAL = (
+        "OrcaSlicer finished an upload, but the printer's file list shows several new or changed G-code files, "
+        "so the plugin cannot tell which one it was. " + LIST
+    )
+    NOT_WATCHING = (
+        "OrcaSlicer finished an upload, but this tab was not watching when it began, so the plugin cannot tell "
+        "which file it was. " + LIST
+    )
+
+    def setUp(self):
+        super().setUp()
+        self.files = [dict(self.OLD)]
+        self.stack.enter_context(patch.object(page, "_UPLOAD_POLL_SECONDS", 0.3))
+        self.stack.enter_context(patch.object(page, "_UPLOAD_POLL_INTERVAL", 0.02))
+        self.stderr = self.stack.enter_context(redirect_stderr(io.StringIO()))
+
+    def watching_tab(self, **state):
+        session = support.FakeSession({
+            Method.STATUS: _idle(),
+            Method.FILES: lambda params: {
+                "file_list": self.files[params["offset"]:params["offset"] + params["limit"]], "total": len(self.files),
+            },
+            Method.FILE_DETAIL: lambda params: {**_FILE_DETAIL, "filename": params["filename"]},
+        })
+        snapshot = telemetry.read_snapshot(session)
+        session.calls.clear()
+        return self.connected_tab(session, snapshot, **state), session
+
+    def event(self, tab, event, **fields):
+        support.deliver_event(tab, event, support.LifecycleEventContext(**fields))
+        tab._commands.join()
+
+    def upload(self, tab, change=None, **finished):
+        self.event(tab, self.EVENTS.UploadStarted, name=".tmp.upload.x")
+        if change is not None:
+            change()
+        self.event(tab, self.EVENTS.UploadFinished, name=".tmp.upload.x", **finished)
+
+    def reads_only(self, session):
+        self.assertEqual({call.method for call in session.calls} - {Method.FILES, Method.FILE_DETAIL}, set())
+        self.assertEqual(support.host.dialogs.calls, [])
+
+    def test_the_handler_only_queues_and_returns_while_the_printer_is_still_being_read(self):
+        tab, session = self.watching_tab()
+        gate = Event()
+        self.addCleanup(gate.set)
+        session.blockers[Method.FILES] = gate
+        began = time.monotonic()
+        # Inside the handler scope a printer request, dialog, notification or file open is a recorded violation.
+        support.deliver_event(tab, self.EVENTS.UploadStarted, support.LifecycleEventContext(name=".tmp.upload.x"))
+        self.assertLess(time.monotonic() - began, 0.5)
+        support.wait_until(lambda: session.methods() == [Method.FILES], message="the worker to read the file list")
+        self.assertTrue(session.calls[0].thread.startswith("cc2-commands"))
+        gate.set()
+        support.settle(tab)
+        self.reads_only(session)
+        self.assertEqual(support.host.notifications, [])
+
+    def test_each_upload_event_writes_one_log_line_with_its_name_and_code_and_nothing_else(self):
+        tab, _ = self.watching_tab()
+        self.event(tab, self.EVENTS.UploadStarted, name="C:\\Users\\someone\\.tmp.upload.secret")
+        self.event(
+            tab, self.EVENTS.UploadFinished, code=self.CODES.Error, name="secret.gcode", msg="C:\\secret\\path refused",
+        )
+        self.assertEqual(
+            self.stderr.getvalue(), self.LOG.format("UploadStarted", "Ok") + self.LOG.format("UploadFinished", "Error"),
+        )
+
+    def test_a_tab_that_is_not_connected_only_logs_the_event(self):
+        tab = self.new_tab()
+        self.event(tab, self.EVENTS.UploadStarted)
+        self.event(tab, self.EVENTS.UploadFinished, code=self.CODES.Warn)
+        self.assertEqual(
+            self.stderr.getvalue(), self.LOG.format("UploadStarted", "Ok") + self.LOG.format("UploadFinished", "Warn"),
+        )
+        self.assertIsNone(tab._worker)
+        self.assertEqual((tab.sent, support.host.notifications, support.host.dialogs.calls), ([], [], []))
+
+    def test_every_other_event_is_ignored(self):
+        tab, session = self.watching_tab()
+        for event in self.EVENTS:
+            if event.name.startswith("Upload"):
+                continue
+            for code in self.CODES:
+                self.event(tab, event, code=code, name="plate.gcode", msg="detail")
+        self.assertEqual(self.stderr.getvalue(), "")
+        self.assertIsNone(tab._worker)
+        self.assertEqual((session.calls, tab.sent), ([], []))
+
+    def test_a_handler_that_is_given_something_odd_does_not_raise(self):
+        tab, session = self.watching_tab()
+        support.deliver_event(tab, self.EVENTS.UploadFinished, object())
+        support.deliver_event(tab, "UploadStarted", support.LifecycleEventContext())
+        self.assertIsNone(tab._worker)
+        self.assertEqual(session.calls, [])
+
+    def test_one_new_file_is_inspected_and_offered_and_the_user_is_told_twice(self):
+        tab, session = self.watching_tab()
+        self.upload(tab, lambda: self.files.append(dict(self.NEW)))
+        state = tab.last_state
+        self.assertEqual(state["notice"], self.OFFERED.format("plate_1.gcode"))
+        self.assertEqual(
+            (state["uploaded"], state["files"], state["observed_upload"]),
+            ("plate_1.gcode", None, {"path": "plate_1.gcode", "name": "plate_1.gcode"}),
+        )
+        self.assertEqual(
+            (state["file_detail"]["path"], state["file_detail"]["tools"]),
+            ("plate_1.gcode", [{"tool": 0, "name": "PLA", "color": "#EF9797"}]),
+        )
+        [toast] = support.host.notifications
+        self.assertEqual(
+            (toast.level, toast.text, toast.hyper_text, toast.on_click),
+            (support.NotificationLevel.RegularNotificationLevel, self.TOAST, "", None),
+        )
+        self.assertTrue(toast.thread.startswith("cc2-commands"))
+        self.assertEqual(session.methods(), [Method.FILES, Method.FILES, Method.FILE_DETAIL])
+        self.assertTrue(all(call.thread.startswith("cc2-commands") for call in session.calls))
+        self.assertEqual(session.calls[2].params, {"storage_media": "local", "filename": "plate_1.gcode"})
+        self.reads_only(session)
+
+    def test_a_file_that_changed_in_size_or_creation_time_counts_as_the_upload(self):
+        for change in ({"size": 2000}, {"create_time": 999}):
+            with self.subTest(change=change):
+                self.files = [dict(self.OLD)]
+                tab, _ = self.watching_tab()
+                self.upload(tab, lambda: self.files.__setitem__(0, {**self.OLD, **change}))
+                self.assertEqual(tab.last_state["notice"], self.OFFERED.format("benchy.gcode"))
+                self.assertEqual(tab.last_state["uploaded"], "benchy.gcode")
+
+    def test_no_new_sliced_file_says_so_after_the_list_was_read_for_a_while(self):
+        tab, session = self.watching_tab()
+        self.upload(tab, lambda: self.files.extend([
+            {"filename": "notes.txt", "size": 5, "create_time": 300, "layer": 0},
+            {"filename": "folder", "size": 0, "create_time": 301, "layer": 0, "type": "folder"},
+        ]))
+        self.assertEqual(tab.last_state["notice"], self.NONE)
+        self.assertGreaterEqual(session.methods().count(Method.FILES), 4)
+        self.assertNotIn(Method.FILE_DETAIL, session.methods())
+        state = tab.last_state
+        self.assertEqual((state["uploaded"], state["file_detail"], support.host.notifications), (None, None, []))
+        self.reads_only(session)
+
+    def test_a_file_that_shows_up_late_is_still_found_inside_the_window(self):
+        tab, session = self.watching_tab()
+        timer = Timer(0.1, lambda: self.files.append(dict(self.NEW)))
+        self.addCleanup(timer.cancel)
+        self.event(tab, self.EVENTS.UploadStarted)
+        timer.start()
+        self.event(tab, self.EVENTS.UploadFinished)
+        self.assertEqual(tab.last_state["notice"], self.OFFERED.format("plate_1.gcode"))
+        self.assertGreaterEqual(session.methods().count(Method.FILES), 3)
+
+    def test_two_new_files_are_not_guessed_between(self):
+        tab, session = self.watching_tab()
+        self.upload(tab, lambda: self.files.extend([dict(self.NEW), dict(self.OTHER)]))
+        self.assertEqual(tab.last_state["notice"], self.SEVERAL)
+        self.assertNotIn(Method.FILE_DETAIL, session.methods())
+        state = tab.last_state
+        self.assertEqual((state["uploaded"], state["file_detail"], support.host.notifications), (None, None, []))
+        self.reads_only(session)
+
+    def test_an_error_code_shows_orcaslicers_message_cleaned_and_reads_nothing_more(self):
+        tab, session = self.watching_tab()
+        self.upload(tab, code=self.CODES.Error, msg="Upload failed:\u202e\x00 the printer refused the file")
+        self.assertEqual(
+            tab.last_state["notice"], "OrcaSlicer reported an upload error: Upload failed: the printer refused the file",
+        )
+        self.assertEqual(session.methods(), [Method.FILES])
+        self.upload(tab, code=self.CODES.Error)
+        self.assertEqual(tab.last_state["notice"], "OrcaSlicer reported that the upload failed.")
+        self.assertEqual(support.host.notifications, [])
+
+    def test_a_warning_code_changes_nothing_and_drops_the_baseline(self):
+        tab, session = self.watching_tab()
+        self.upload(tab, code=self.CODES.Warn, msg="cancelled")
+        self.assertEqual(tab._state["notice"], "")
+        self.assertEqual(session.methods(), [Method.FILES])
+        self.event(tab, self.EVENTS.UploadFinished)
+        self.assertEqual(tab.last_state["notice"], self.NOT_WATCHING)
+
+    def test_a_finish_the_tab_did_not_see_begin_asks_the_user_to_choose_and_reads_nothing(self):
+        tab, session = self.watching_tab()
+        self.event(tab, self.EVENTS.UploadFinished)
+        self.assertEqual(tab.last_state["notice"], self.NOT_WATCHING)
+        self.assertEqual(session.calls, [])
+        busy, busy_session = self.watching_tab(action_pending=True)
+        self.upload(busy, lambda: self.files.append(dict(self.NEW)))
+        self.assertEqual(busy.last_state["notice"], self.NOT_WATCHING)
+        self.assertEqual(busy_session.calls, [])
+        self.assertEqual(support.host.notifications, [])
+
+    def test_a_baseline_from_an_earlier_session_is_not_used(self):
+        tab, _ = self.watching_tab()
+        self.event(tab, self.EVENTS.UploadStarted)
+        tab._cancel = Event()
+        self.event(tab, self.EVENTS.UploadFinished)
+        self.assertEqual(tab.last_state["notice"], self.NOT_WATCHING)
+
+    def test_a_disconnect_in_the_middle_of_the_first_read_leaves_nothing_behind(self):
+        tab, session = self.watching_tab()
+        owner = tab._cancel
+        gate = Event()
+        self.addCleanup(gate.set)
+        session.blockers[Method.FILES] = gate
+        support.deliver_event(tab, self.EVENTS.UploadStarted, support.LifecycleEventContext())
+        support.wait_until(lambda: session.methods() == [Method.FILES], message="the first read")
+        tab._disconnect()
+        tab._closed(owner, "Disconnected.")
+        gate.set()
+        support.settle(tab)
+        state = tab.last_state
+        self.assertEqual(
+            (state["phase"], state["uploaded"], state["file_detail"], state["observed_upload"]),
+            ("disconnected", None, None, None),
+        )
+        self.assertIsNone(tab._upload_baseline)
+
+    def test_a_disconnect_in_the_middle_of_the_poll_offers_nothing(self):
+        tab, session = self.watching_tab()
+        owner = tab._cancel
+        self.event(tab, self.EVENTS.UploadStarted)
+        self.files.append(dict(self.NEW))
+        gate = Event()
+        self.addCleanup(gate.set)
+        session.blockers[Method.FILES] = gate
+        support.deliver_event(tab, self.EVENTS.UploadFinished, support.LifecycleEventContext())
+        support.wait_until(lambda: session.methods().count(Method.FILES) == 2, message="the poll's first read")
+        tab._disconnect()
+        tab._closed(owner, "Disconnected.")
+        gate.set()
+        support.settle(tab)
+        state = tab.last_state
+        self.assertEqual(
+            (state["phase"], state["uploaded"], state["file_detail"], state["observed_upload"]),
+            ("disconnected", None, None, None),
+        )
+        self.assertEqual(support.host.notifications, [])
+
+    def test_a_failing_notification_does_not_undo_the_offer(self):
+        support.host.notification_error = RuntimeError("OrcaSlicer is closing")
+        tab, _ = self.watching_tab()
+        self.upload(tab, lambda: self.files.append(dict(self.NEW)))
+        self.assertEqual(tab.last_state["notice"], self.OFFERED.format("plate_1.gcode"))
+        self.assertEqual(support.host.notifications, [])
+        self.assertNotIn("unexpected", self.stderr.getvalue())
+
+    def test_the_offered_file_still_needs_the_usual_native_confirmation_to_start(self):
+        start = _operation(
+            "start-print", file="plate_1.gcode", bed="A", canvas=False, level=True, timelapse=False, force_level=False,
+        )
+        for answer, sent in (("no", 0), ("yes", 1)):
+            with self.subTest(answer=answer):
+                self.files = [dict(self.OLD)]
+                tab, session = self.watching_tab()
+                self.upload(tab, lambda: self.files.append(dict(self.NEW)))
+                self.assertNotIn(Method.START, session.methods())
+                support.host.dialogs.calls.clear()
+                support.host.dialogs.answers = [answer]
+                support.deliver(tab, start)
+                support.settle(tab)
+                [dialog] = support.host.dialogs.calls
+                self.assertEqual((dialog.buttons, dialog.icon), ("yes_no", "warning"))
+                self.assertTrue(dialog.text.startswith("Start printing plate_1.gcode on the CC2?"))
+                self.assertEqual(session.methods().count(Method.START), sent)
+
+
 class PermissionFlowTests(PageTestCase):
     def printer_at_loopback_alias(self):
         try:
@@ -1354,6 +1645,28 @@ class HostStubTests(unittest.TestCase):
         self.assertEqual(len(support.violations), 1)
         support.violations.clear()
 
+    def test_a_handler_scope_flags_a_printer_request_a_dialog_a_notification_and_a_file(self):
+        self.addCleanup(support.reset_host)
+        session = support.FakeSession()
+        level = support.NotificationLevel.RegularNotificationLevel
+        forbidden = {
+            "a printer request": lambda: session.request(Method.FILES),
+            "a dialog": lambda: support.host.ui.message("Sure?"),
+            "a notification": lambda: support.host.ui.push_notification(level, "Hello"),
+            "a file": lambda: open(__file__, "rb").close(),
+        }
+        for label, act in forbidden.items():
+            with self.subTest(label):
+                support.violations.clear()
+                support._callback.active = True
+                try:
+                    with self.assertRaises(AssertionError):
+                        act()
+                finally:
+                    support._callback.active = False
+                self.assertEqual(len(support.violations), 1)
+        support.violations.clear()
+
 
 class PanelLoadTests(unittest.TestCase):
     def test_building_the_page_imports_no_module_lazily(self):
@@ -1369,6 +1682,26 @@ class PanelLoadTests(unittest.TestCase):
             "tab._resolve_storage()",
             "before = set(sys.modules)",
             "tab.get_ui()",
+            "print(sorted(set(sys.modules) - before))",
+            "support.host.reset()",
+        ))
+        result = subprocess.run([sys.executable, "-B", "-c", script], capture_output=True, text=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "[]")
+
+    def test_handling_an_upload_event_imports_no_module_lazily(self):
+        # The handler runs inside the audit context on OrcaSlicer's upload thread; a module imported there for
+        # the first time would have its bytecode written from inside the plugin and prompt for a file-write grant.
+        script = "\n".join((
+            "import sys",
+            f"sys.path[:0] = {list(sys.path)!r}",
+            "import support",
+            "from centauri_canvas import page",
+            "tab = page.ConnectionPage()",
+            "before = set(sys.modules)",
+            "for event in (support.LifecycleEvent.UploadStarted, support.LifecycleEvent.UploadFinished,",
+            "              support.LifecycleEvent.NewProject):",
+            "    support.deliver_event(tab, event, support.LifecycleEventContext(msg='detail'))",
             "print(sorted(set(sys.modules) - before))",
             "support.host.reset()",
         ))
@@ -1448,6 +1781,14 @@ class ContractTests(PageTestCase):
         self.assertIsNotNone(rule)
         for declaration in ("position: sticky", "top: 0", "min-height:", "background:"):
             self.assertIn(declaration, rule.group(1))
+
+    def test_the_banner_for_a_file_uploaded_from_orcaslicer_is_a_text_only_status_line_in_the_file_detail(self):
+        detail = _PANEL.split('<div id="file-detail" hidden>', 1)[1]
+        self.assertTrue(detail.lstrip().startswith('<p id="observed" role="status" hidden></p>'))
+        self.assertEqual(_PANEL.count('id="observed"'), 1)
+        self.assertIn('ui("observed").textContent', _PANEL)
+        self.assertIn("Uploaded by OrcaSlicer: ${detail.name}", _PANEL)
+        self.assertIn(". Choose the filament below and confirm to start.", _PANEL)
 
 
 class PolicyTests(PageTestCase):

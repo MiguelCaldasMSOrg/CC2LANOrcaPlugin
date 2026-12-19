@@ -118,7 +118,7 @@ class TimeoutTests(SessionTestCase):
         vendor = {
             lan.Method.PAUSE: 60, lan.Method.RESUME: 60, lan.Method.STOP: 60, lan.Method.FEED: 300,
             lan.Method.RETRACT: 300, lan.Method.CANVAS_LOAD: 300, lan.Method.CANVAS_UNLOAD: 300,
-            lan.Method.HOME: 50, lan.Method.MOVE: 25, lan.Method.FILES: 30, lan.Method.HISTORY: 30,
+            lan.Method.MOVE: 25, lan.Method.FILES: 30, lan.Method.HISTORY: 30,
         }
         for method, seconds in vendor.items():
             with self.subTest(method=method):
@@ -126,6 +126,9 @@ class TimeoutTests(SessionTestCase):
         for method in lan.Method:
             with self.subTest(default=method):
                 self.assertGreaterEqual(lan.ack_timeout(method), 5)
+
+    def test_home_waits_two_minutes_for_a_printer_that_answers_only_when_it_has_finished_homing(self):
+        self.assertEqual(lan.ack_timeout(lan.Method.HOME), 120)
 
     def test_an_unacknowledged_request_times_out_once_and_a_late_reply_is_ignored(self):
         with support.fast_pacing():

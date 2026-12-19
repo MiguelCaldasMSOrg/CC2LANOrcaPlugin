@@ -147,7 +147,11 @@ def make_control(action: str, data: dict) -> Control:
         axes = data.get("axes")
         if axes not in ("x", "y", "z", "xyz"):
             raise LanError("Choose X, Y, Z, or all axes.")
-        return Control(Method.HOME, {"homed_axes": axes}, f"Home {axes.upper()}? Make sure the printer is clear.")
+        return Control(
+            Method.HOME, {"homed_axes": axes},
+            f"Home {axes.upper()}? The printer may heat the nozzle and run its fans while homing. "
+            "Make sure the printer is clear.",
+        )
     if action == "jog":
         axis = data.get("axes")
         distance = data.get("distance")

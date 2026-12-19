@@ -5,8 +5,9 @@
   the shared PyCharm run configuration "CC2 LAN tests". Every test module
   imports `support` before `centauri_canvas`; keep that order, because
   `support` installs a strict stand-in for OrcaSlicer's `orca` module that
-  fails a test when a dialog, a network call or temporary-file work happens
-  inside the script-message handler.
+  fails a test when a dialog, a notification, a printer request, a network
+  call, a file open or temporary-file work happens inside the script-message
+  handler or the lifecycle handler.
 - **Build the wheel** with `.\.venv\Scripts\python.exe scripts\build_wheel.py`.
   It runs `pip wheel` into a clean tree, rewrites the dist-info text files
   with LF (OrcaSlicer keeps a carriage return in the plugin's name and
@@ -24,6 +25,11 @@
   although the local `.venv` is Python 3.14. Run the tests under 3.12 as well,
   with `paho-mqtt==2.1.0` installed.
 - **LAN only.** Never add Elegoo Cloud or WAN use, or a fallback to either.
+- **No real identifiers.** No real IP address, access code, serial number or
+  MAC address goes into a commit, a fixture, a document or a comment.
+  Examples use placeholders or documentation addresses (192.0.2.x,
+  198.51.100.x, 203.0.113.x); a test that needs a private address uses an
+  obviously synthetic one such as 192.168.1.50.
 - **Dashboard.** `tools/cc2-dashboard/` is a separate JavaScript project
   (`.esproj`, Node 22 or later, no dependencies). Run its tests with
   `npm test` inside the folder, and rebuild `cc2-dashboard.html` with

@@ -6,6 +6,7 @@ from .telemetry import not_ready_reason, read_snapshot
 from .text import clean_text, is_clean, shorten
 
 PAGE_SIZE = 20
+UPLOAD_SCAN_PAGES = 10
 _MAX_LISTED = 200
 _TOOL_NUMBER = re.compile(r"[0-9]{1,2}")
 _GCODE_SUFFIXES = (".gcode", ".gcode.3mf")
@@ -98,6 +99,33 @@ def list_files(session: MqttSession, payload: dict) -> dict:
         "storage": storage, "folder": folder, "offset": offset, "next_offset": next_offset,
         "entries": entries, "total": total, "more": more,
     }
+
+
+def scan_files(session: MqttSession, storage: str, max_pages: int = UPLOAD_SCAN_PAGES) -> list[dict]:
+    """Every entry of one storage's file list, read page by page up to a page limit."""
+    entries: list[dict] = []
+    offset = 0
+    for _ in range(max_pages):
+        listing = list_files(session, {"storage": storage, "offset": offset})
+        entries.extend(listing["entries"])
+        if not listing["more"]:
+            break
+        offset = listing["next_offset"]
+    return entries
+
+
+def file_marks(entries: list[dict]) -> dict[str, tuple]:
+    """What tells one version of each sliced file from another: its creation time and size."""
+    return {entry["path"]: (entry["created"], entry["size"]) for entry in entries if entry["printable"]}
+
+
+def new_or_changed(before: dict[str, tuple], entries: list[dict]) -> list[dict]:
+    """The sliced files of a listing that an earlier `file_marks` did not have, or had with other marks."""
+    found = {
+        entry["path"]: entry for entry in entries
+        if entry["printable"] and before.get(entry["path"]) != (entry["created"], entry["size"])
+    }
+    return list(found.values())
 
 
 def _print_tools(raw: object) -> list[dict] | None:

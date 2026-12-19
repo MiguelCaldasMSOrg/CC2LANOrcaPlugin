@@ -281,6 +281,47 @@ class StoredPrintTests(unittest.TestCase):
         })
 
 
+class UploadScanTests(unittest.TestCase):
+    """How the file list is read around an upload, and what counts as a new or changed sliced file."""
+
+    @staticmethod
+    def entry(name, size=100, created=1, **more):
+        return {"filename": name, "size": size, "create_time": created, "layer": 1, **more}
+
+    @staticmethod
+    def printer(files):
+        return support.FakeSession({lan.Method.FILES: lambda params: {
+            "file_list": files[params["offset"]:params["offset"] + params["limit"]], "total": len(files),
+        }})
+
+    def test_every_page_is_read_up_to_the_page_limit(self):
+        session = self.printer([self.entry(f"f{number}.gcode") for number in range(45)])
+        self.assertEqual(len(jobs.scan_files(session, "local")), 45)
+        self.assertEqual([call.params["offset"] for call in session.calls], [0, 20, 40])
+        many = self.printer([self.entry(f"f{number}.gcode") for number in range(500)])
+        self.assertEqual(len(jobs.scan_files(many, "local")), jobs.UPLOAD_SCAN_PAGES * jobs.PAGE_SIZE)
+        self.assertEqual(len(many.calls), jobs.UPLOAD_SCAN_PAGES)
+
+    def test_only_sliced_files_that_differ_from_the_earlier_marks_are_new_or_changed(self):
+        before = jobs.file_marks(jobs.scan_files(self.printer([
+            self.entry("a.gcode"), self.entry("b.gcode.3mf", 5, 2), self.entry("c.txt"),
+        ]), "local"))
+        self.assertEqual(set(before), {"a.gcode", "b.gcode.3mf"})
+        entries = jobs.scan_files(self.printer([
+            self.entry("a.gcode"),
+            self.entry("b.gcode.3mf", 6, 2),
+            self.entry("d.gcode", 7, 3),
+            self.entry("e.gcode", 7, 3, type="folder"),
+            self.entry("f.txt"),
+            self.entry("d.gcode", 7, 3),
+        ]), "local")
+        self.assertEqual([item["path"] for item in jobs.new_or_changed(before, entries)], ["b.gcode.3mf", "d.gcode"])
+        unchanged = [item for item in entries if item["path"] == "a.gcode"]
+        self.assertEqual(jobs.new_or_changed(before, unchanged), [])
+        recreated = jobs.scan_files(self.printer([self.entry("a.gcode", 100, 9)]), "local")
+        self.assertEqual([item["path"] for item in jobs.new_or_changed(before, recreated)], ["a.gcode"])
+
+
 class DeviceControlTests(unittest.TestCase):
     def test_external_spool_is_read_from_the_vendor_mono_filament_info_object(self):
         session = Mock()
@@ -514,6 +555,20 @@ class DeviceControlTests(unittest.TestCase):
         prompt = device.make_control("set-speed", {"mode": 3}).prompt
         self.assertIn("speed mode 3 (Ludicrous)", prompt)
         self.assertIn("return to Balanced", prompt)
+
+    def test_home_prompt_warns_that_the_printer_may_heat_the_nozzle_and_run_its_fans(self):
+        for axes, label in (("xyz", "XYZ"), ("x", "X"), ("y", "Y"), ("z", "Z")):
+            with self.subTest(axes=axes):
+                control = device.make_control("home", {"axes": axes})
+                self.assertEqual(
+                    control.prompt,
+                    f"Home {label}? The printer may heat the nozzle and run its fans while homing. "
+                    "Make sure the printer is clear.",
+                )
+                self.assertEqual((control.method, control.params), (lan.Method.HOME, {"homed_axes": axes}))
+        for bad in ("", "xy", "XYZ", None, 1):
+            with self.subTest(bad=bad), self.assertRaises(lan.LanError):
+                device.make_control("home", {"axes": bad})
 
 
 class TransferTests(unittest.TestCase):

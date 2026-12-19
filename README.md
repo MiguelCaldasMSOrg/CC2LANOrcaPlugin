@@ -5,18 +5,24 @@ printer's local network interface rather than Elegoo Cloud.
 
 **Status: partly tested on real hardware.** Confirmed with OrcaSlicer 2.5.4 on
 Windows and a real Centauri Carbon 2 (firmware 02.02.00.03): installation, the
-tab, the permission prompts, live status of an idle printer (it matches the
+tab and its title, the plugin's name and version in File > Plugins, the
+permission prompts, live status of an idle printer (it matches the
 touchscreen), printer information, the internal file list, print history, the
-external-spool read (only of an unset holder), the camera, the light buttons
-and jogging (both sent without a dialog), homing all axes, the Z floor, the
-nozzle and bed temperature targets, and the fan speed controls with the Fans
-table. Not yet confirmed on real hardware: the wording of the refusal and
-acknowledgement notices, anything below Z 5mm, every other control (speed,
-pause, resume and stop, calibrations, homing a single axis, rename), Canvas
-operations, USB storage, uploads, printing and time-lapses. Those have been
-tested only against a simulated printer and a stub of OrcaSlicer's embedded
-plugin API, so treat them as unverified. Try it first with the printer idle,
-the plate clear and the printer's own Stop within reach, and see the
+external-spool read (only of an unset holder), the camera, the notice bar, the
+light buttons and jogging (both sent without a dialog), homing all axes, the Z
+floor, the nozzle and bed temperature targets, and the fan speed controls with
+the Fans table. Not yet confirmed on real hardware: the wording of the refusal
+while earlier moves are still under way, of the notice for a printer that
+reports no Z, and of the notices for a printer that is not idle or an axis
+that is not homed; anything below Z 5mm; homing a single axis; the gap between
+nozzle and plate (it has not been measured); every other control (speed,
+pause, resume and stop, calibrations, rename); Canvas operations; USB
+storage; uploads, printing and time-lapses; and printing from OrcaSlicer's own
+Print button (the upload, and whether the plugin sees it finish). Those have
+been tested only against a simulated printer and a stub of OrcaSlicer's
+embedded plugin API, so treat them as unverified. Try it first with the
+printer idle, the plate clear and the printer's own Stop within reach, and see
+the
 [physical verification checklist](docs/lan-capabilities.md#physical-verification)
 for what has been confirmed.
 
@@ -50,7 +56,7 @@ for project milestones and [LICENSE](LICENSE) for the Unlicense.
 
 1. Build the wheel with `.\.venv\Scripts\python.exe scripts\build_wheel.py`
    (see the development section below); it is written to
-   `dist/elegoocentauricarbon2withcanvaslan-0.5.0-py3-none-any.whl`. If an
+   `dist/elegoocentauricarbon2withcanvaslan-0.6.0-py3-none-any.whl`. If an
    earlier version of this plugin is installed, **delete it first** (in
    **File > Plugins**, right-click it and choose **Delete**). OrcaSlicer
    derives a plugin's identity from the wheel's file name, so two versions are
@@ -115,21 +121,35 @@ number, use a proxy, follow redirects, or send discovery broadcasts.
   Part, Auxiliary and Chamber fans each showed 50% when set to 50%, and the
   Controller fan idles at 100%. Positions are shown to at most two decimals.
 - **Notices.** The result of a command, and the reason a command was refused,
-  appear in a bar at the top of the tab that stays in view while you scroll.
+  appear in a bar at the top of the tab that stays in view while you scroll,
+  also in a window smaller than the screen. An accepted command shows
+  "Printer acknowledged the command."
 - **Light and jogging.** The light buttons and **Jog** send their command at
   once, with no dialog. A jog needs an idle printer with the axis homed, and
   its step is -5mm, -1mm, 1mm or 5mm on X, Y or Z. A negative Z step moves the
   bed up, toward the nozzle, and a positive one moves it down; a +5mm step on
   X moves the head right and one on Y toward the back, seen from the front. A
   negative Z step is refused when it would take Z below 5mm, whatever its
-  size, and when the printer reports no Z. The check uses the Z the printer
-  reports together with the Z steps the plugin has just sent, because the
-  reported Z lags the motion. Positive Z steps and X and Y steps are not
-  checked. Right after **Home** with all axes the printer reported Z 5.33mm,
-  so every negative Z step is refused until a positive step has raised Z. On
-  the tested printer the nozzle looked at least 5mm above the plate at Z
-  5.33mm (judged by eye, not measured); that Z 0 is the nozzle contact is not
-  confirmed. Still make sure the nozzle and plate are clear before jogging.
+  size, and when the printer reports no Z; at Z 5.33mm a -1mm step is refused
+  with "Z is 5.33mm, so a -1mm step would take it below the 5mm floor. No
+  command was sent." The check uses the Z the printer reports together with
+  the Z steps the plugin has just sent, because the reported Z lags the
+  motion. Positive Z steps and X and Y steps are not checked. Right after
+  **Home** with all axes the printer reported Z 5.33mm, so every negative Z
+  step is refused until a positive step has raised Z. On the tested printer
+  the nozzle looked at least 5mm above the plate at Z 5.33mm (judged by eye,
+  not measured); that Z 0 is the nozzle contact is not confirmed. Still make
+  sure the nozzle and plate are clear before jogging.
+- **Home.** **Home** with all axes, or with one axis, asks for OrcaSlicer's
+  confirmation, which warns that the printer may heat the nozzle and run its
+  fans while homing and asks you to make sure the printer is clear. Homing all
+  axes took about 50s on the tested printer, from Z 20.33mm to X 52.5mm, Y
+  264mm and Z 5.33mm, and the printer acknowledges only when it has finished,
+  so the plugin waits up to 120s for the acknowledgement. The printer heated
+  the nozzle by itself while homing (103°C shortly afterwards, 60°C on the
+  touchscreen a few minutes later), so do not touch the nozzle after homing.
+- **Narrow window.** On a narrow OrcaSlicer window the tab bar can blank the
+  last tab's label; widening the window brings it back.
 - **Material metadata.** The editor offers Elegoo's own filament list and
   derives the type, code and temperature range from your choice, as Elegoo's
   web panel does.
@@ -172,8 +192,52 @@ the printer gives up. A saved download keeps an expected extension (`.gcode`,
 For comparison or diagnostics, OrcaSlicer's own **Device** tab can also use
 **Elegoo Link** with the private IP and LAN access code. It is named **Device
 (Web)** only when *Use printer agents instead of print hosts* is turned on in
-Preferences, which is off by default. That tab is not required for the
-plugin's workflows.
+Preferences. That tab is not required for the plugin's workflows.
+
+## Print from OrcaSlicer's own Print button
+
+OrcaSlicer's own **Print** button can upload the sliced file to the printer
+over the LAN; it never starts the print. With this plugin's tab connected, the
+plugin then looks for the new file in the printer's file list and offers it in
+the tab, where you choose the filament and confirm the start exactly as for a
+file you uploaded from the tab.
+
+Set it up once:
+
+1. In OrcaSlicer open **File > Preferences** (Ctrl+P), then **Developer** and
+   **Experimental Features**, and turn off **Use printer agents instead of
+   print hosts**. With it on, **Print plate** goes to OrcaSlicer's built-in
+   placeholder agent, which reports success and does nothing.
+2. In the printer row of the sidebar open the **Connection** icon. Set **Host
+   Type** to **Elegoo Link**, **Hostname or IP** to the printer's private
+   address and **API Key / Password** to its LAN access code, then select
+   **Test** and **OK**. OrcaSlicer keeps the access code in the printer
+   preset, in plain text, on this PC.
+3. Use the system printer preset **Elegoo Centauri Carbon 2 0.4 nozzle**. A
+   copy made by OrcaSlicer's printer wizard, named **Elegoo Elegoo Centauri
+   Carbon 2 0.4 nozzle**, has a printer model that fails OrcaSlicer's check
+   for this printer.
+
+To print, connect the tab, slice, and select **Print**. When the upload ends,
+the plugin compares the printer's internal file list with the one it read when
+the upload began. If exactly one `.gcode` or `.gcode.3mf` file is new or
+changed, the plugin inspects it, shows it under **Upload, files, and
+printing** with its filament choices, says so in the notice bar, and
+OrcaSlicer shows a notification that names the file. If the plugin cannot tell
+which file was uploaded (none or several are new, the printer did not answer,
+or the tab was not connected and idle when the upload began), the notice bar
+says so and you choose the file in the list. If OrcaSlicer reports an upload
+error, the notice bar shows its message. If the tab is not connected, the
+plugin does nothing for an upload. Nothing starts a print by itself: **Confirm
+and start print** still asks for OrcaSlicer's confirmation.
+
+For each upload event it receives, the plugin writes one line to OrcaSlicer's
+Python log that names the event and its code and nothing else, for example
+`Elegoo Centauri Carbon 2 with Canvas LAN: OrcaSlicer upload event
+UploadFinished, code Ok`.
+
+Not yet confirmed on a real printer: the whole path, including whether
+OrcaSlicer's upload-finished event reaches the plugin for this printer.
 
 ## Troubleshooting
 

@@ -51,6 +51,28 @@ _CONFIRMATIONS = {
     Action.REFILL_OFF: "Disable Canvas auto-refill on the printer?",
 }
 _CONTROL_ACTIONS = frozenset({Action.PAUSE, Action.RESUME, Action.STOP})
+_UPLOAD_POLL_SECONDS = 20.0
+_UPLOAD_POLL_INTERVAL = 2.0
+_UPLOAD_LIST = "Choose the file in the list under Upload, files, and printing."
+_UPLOAD_NOT_WATCHING = (
+    "OrcaSlicer finished an upload, but this tab was not watching when it began, so the plugin cannot tell which "
+    f"file it was. {_UPLOAD_LIST}"
+)
+_UPLOAD_NONE = f"OrcaSlicer finished an upload, but the printer's file list shows no new G-code file. {_UPLOAD_LIST}"
+_UPLOAD_SEVERAL = (
+    "OrcaSlicer finished an upload, but the printer's file list shows several new or changed G-code files, so the "
+    f"plugin cannot tell which one it was. {_UPLOAD_LIST}"
+)
+
+
+@dataclass(frozen=True)
+class _UploadEvent:
+    """What the lifecycle handler hands to the worker: which upload event, how it ended, OrcaSlicer's error text."""
+
+    started: bool
+    ok: bool
+    failed: bool
+    message: str
 
 
 @dataclass(frozen=True)
@@ -177,6 +199,7 @@ class ConnectionPage(orca.pages.PagesPluginCapabilityBase):
         self._upload: transfer.UploadStage | None = None
         self._upload_id = ""
         self._transfer_cancel: Event | None = None
+        self._upload_baseline: tuple[Event, dict[str, tuple]] | None = None
         self._download: BinaryIO | None = None
         self._camera_cancel: Event | None = None
         self._camera_sequence = 0
@@ -199,6 +222,7 @@ class ConnectionPage(orca.pages.PagesPluginCapabilityBase):
             "slicer_sync": None,
             "upload": None,
             "uploaded": None,
+            "observed_upload": None,
             "download": None,
             "transfer_busy": False,
             "camera_phase": "stopped",
@@ -219,6 +243,123 @@ class ConnectionPage(orca.pages.PagesPluginCapabilityBase):
         self._stopping.set()
         self._disconnect()
         self._stop_camera()
+
+    def on_lifecycle_event(self, event, ctx):
+        # OrcaSlicer raises upload events on its upload thread and waits for this call, so it only writes one
+        # log line and queues a record. The printer is read and the tab told from the commands worker, and
+        # nothing at all is queued while the tab is not connected.
+        try:
+            started = event == orca.LifecycleEvent.UploadStarted
+            if not started and event != orca.LifecycleEvent.UploadFinished:
+                return
+            code = ctx.code
+            ok, failed = code == orca.LifecycleEvtCode.Ok, code == orca.LifecycleEvtCode.Error
+            self._log_upload_event(started, "Ok" if ok else "Error" if failed else "Warn")
+            if self._stopping.is_set() or self._state["phase"] != "connected":
+                return
+            record = _UploadEvent(started, ok, failed, clean_text(ctx.msg, 300) if failed else "")
+            self._enqueue(lambda: self._observe_upload(record))
+        except Exception as error:
+            with suppress(Exception):
+                self._note(error)
+
+    @staticmethod
+    def _log_upload_event(started: bool, code: str) -> None:
+        # Only the event and its code: whether OrcaSlicer's upload events reach this plugin is what the log
+        # answers, and the file name and path stay out of it.
+        if sys.stderr is not None:
+            sys.stderr.write(
+                f"{TITLE}: OrcaSlicer upload event {'UploadStarted' if started else 'UploadFinished'}, code {code}\n"
+            )
+
+    def _observe_upload(self, record: _UploadEvent) -> None:
+        """Read the printer's file list around an upload made with OrcaSlicer's own Print button and offer the new file.
+
+        Runs on the commands worker and only reads. The file is inspected and shown in the tab; a print starts
+        only when the user chooses it there, through the usual mapping, native confirmation and readiness checks.
+        """
+        with self._lock:
+            session, owner = self._session, self._cancel
+            if self._state["phase"] != "connected" or session is None or owner is None:
+                return
+            baseline, self._upload_baseline = self._upload_baseline, None
+            idle = not (self._state["action_pending"] or self._upload is not None or self._transfer_cancel is not None)
+        lane = _Bound(session, owner)
+        try:
+            if not record.started:
+                self._offer_upload(lane, owner, record, baseline)
+            elif idle:
+                marks = jobs.file_marks(jobs.scan_files(lane, "local"))
+                with self._lock:
+                    if owner is self._cancel and not owner.is_set():
+                        self._upload_baseline = owner, marks
+        except Disconnected:
+            return
+        except (LanError, OSError, HTTPException) as error:
+            # A baseline that could not be read is reported when the upload finishes, not in the middle of it.
+            if not record.started:
+                self._offer(owner, notice=_connection_error(error))
+
+    def _offer_upload(
+        self, lane: _Bound, owner: Event, record: _UploadEvent, baseline: tuple[Event, dict[str, tuple]] | None,
+    ) -> None:
+        if not record.ok:
+            if record.failed:
+                self._offer(owner, notice=(
+                    f"OrcaSlicer reported an upload error: {record.message}" if record.message
+                    else "OrcaSlicer reported that the upload failed."
+                ))
+            return
+        if baseline is None or baseline[0] is not owner:
+            self._offer(owner, notice=_UPLOAD_NOT_WATCHING)
+            return
+        found = self._poll_for_new_file(lane, owner, baseline[1])
+        if len(found) != 1:
+            self._offer(owner, notice=_UPLOAD_SEVERAL if found else _UPLOAD_NONE)
+            return
+        try:
+            detail = jobs.inspect_file(lane, "local", found[0]["path"])
+        except (LanError, OSError, HTTPException) as error:
+            self._offer(owner, uploaded=found[0]["name"], files=None, notice=_connection_error(error))
+            return
+        name = shorten(detail["name"])
+        offered = self._offer(
+            owner, uploaded=detail["name"], files=None, file_detail=detail,
+            observed_upload={"path": detail["path"], "name": detail["name"]},
+            notice=f"OrcaSlicer uploaded {name}. Choose the filament and start it under Upload, files, and printing.",
+        )
+        if offered:
+            self._notify_upload(name)
+
+    @staticmethod
+    def _poll_for_new_file(lane: _Bound, owner: Event, before: dict[str, tuple]) -> list[dict]:
+        """Read the list again until a sliced file is new or changed, for at most `_UPLOAD_POLL_SECONDS`."""
+        deadline = monotonic() + _UPLOAD_POLL_SECONDS
+        while True:
+            found = jobs.new_or_changed(before, jobs.scan_files(lane, "local"))
+            if found or monotonic() >= deadline:
+                return found
+            if owner.wait(_UPLOAD_POLL_INTERVAL):
+                raise Disconnected
+
+    def _offer(self, owner: Event, **changes) -> bool:
+        """Tell the tab what became of an observed upload, unless the session it was read through has ended."""
+        with self._lock:
+            if owner is not self._cancel or owner.is_set():
+                return False
+            self._emit(**changes)
+            return True
+
+    @staticmethod
+    def _notify_upload(name: str) -> None:
+        # One OrcaSlicer notification, from a plugin thread and outside the page lock. It names the printer-side
+        # file and carries no path.
+        with suppress(Exception):
+            ui = orca.host.ui
+            ui.push_notification(
+                ui.NotificationLevel.RegularNotificationLevel,
+                f"{name} was uploaded to the printer. Open the {TITLE} tab to choose filament and start.",
+            )
 
     # The host calls on_message on its UI thread: it only routes. Network access, native
     # dialogs and file work all happen on plugin threads.
@@ -389,14 +530,15 @@ class ConnectionPage(orca.pages.PagesPluginCapabilityBase):
             self._controls.clear()
             self._z_floor = device.ZFloor()
             self._transfer_cancel = None
+            self._upload_baseline = None
             files_to_close = [self._upload, self._download]
             self._upload = None
             self._download = None
             self._emit(
                 phase="disconnected", message=text, snapshot=None, stale=False, action_pending=False,
                 controls_pending=[], files=None, file_detail=None, level_offer=None, history=[],
-                attributes=None, filament=None, slicer_sync=None, upload=None, uploaded=None, download=None,
-                transfer_busy=False,
+                attributes=None, filament=None, slicer_sync=None, upload=None, uploaded=None,
+                observed_upload=None, download=None, transfer_busy=False,
             )
         cancel.set()
         if transfer_cancel is not None:

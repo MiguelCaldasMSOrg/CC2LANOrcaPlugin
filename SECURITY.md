@@ -8,7 +8,7 @@ private vulnerability reporting). If that option is not available, open an
 issue that says only that you have a security report and ask for a private
 way to send it; do not include details, access codes or addresses.
 
-Only the latest release (currently 0.4.x) is supported.
+Only the latest release (currently 0.6.x) is supported.
 
 ## Trust model
 
@@ -46,6 +46,16 @@ Only mode. It never uses a cloud service and never falls back to WAN.
   Content-Security-Policy and the sanitized printer text (below) apply as to
   everything else. Anything that could run script in the tab could still send
   these two commands, within those limits.
+- The plugin receives OrcaSlicer's upload events (a lifecycle handler on its
+  tab capability) so that it can offer a file uploaded with OrcaSlicer's own
+  Print button. It opens no listener and asks for no permission beyond those
+  above. OrcaSlicer waits for the handler on its upload thread, so the handler
+  writes one log line (the event and its code, never a file name or path) and
+  queues a record; it does no file, network or UI work. Only while the tab is
+  connected does a plugin thread read the printer's file list and inspect one
+  file, and nothing starts a print: starting needs the tab's filament choices
+  and OrcaSlicer's confirmation dialog, as for every other print. The event
+  does not say which printer an upload was for.
 - Printer-supplied text is sanitized before it is stored, shown, placed in a
   dialog or used in a file name. Size, rate and time limits bound what a
   hostile or broken printer can make the plugin do.
@@ -73,19 +83,31 @@ Only mode. It never uses a cloud service and never falls back to WAN.
   characters has not been tested.
 - The plugin has been exercised against one real printer and OrcaSlicer only
   in part: installation, status, printer information, the internal file list,
-  history, the external-spool read, the camera, the light and jog buttons sent
-  without a dialog, homing all axes, the Z floor, the nozzle and bed
-  temperature targets and the fan controls. Behavior that depends on the rest
-  of the plugin, including the wording of the refusal and acknowledgement
-  notices and anything below Z 5mm, is unverified on a real printer. See the
-  README and the capability notes.
+  history, the external-spool read, the camera, the notice bar, the light and
+  jog buttons sent without a dialog, homing all axes (which asks for
+  confirmation), the Z floor, the nozzle and bed temperature targets and the
+  fan controls. Behavior that depends on the rest of the plugin is unverified
+  on a real printer, including anything below Z 5mm, the wording of the
+  refusal while earlier moves are under way and of the notices for no Z, a
+  printer that is not idle and an axis that is not homed, homing a single
+  axis, uploads and printing, and printing from OrcaSlicer's own Print button
+  with the plugin's handling of its upload events. See the README and the
+  capability notes.
 - The Z floor is a software check on values the printer reports and on the
   steps the plugin has sent. On a real printer, quick -5mm clicks from Z
-  17.33mm stopped at 7.33mm and presses that would have gone below 5mm were
-  refused without moving the bed. The check cannot see motion the printer
-  makes for other reasons, and that Z 0 is the nozzle contact is not
-  confirmed (the nozzle looked at least 5mm above the plate at Z 5.33mm,
-  judged by eye).
+  17.33mm stopped at 7.33mm, presses that would have gone below 5mm were
+  refused without moving the bed, and a -1mm step at Z 5.33mm was refused with
+  "Z is 5.33mm, so a -1mm step would take it below the 5mm floor. No command
+  was sent." The check cannot see motion the printer makes for other reasons,
+  and that Z 0 is the nozzle contact is not confirmed (the nozzle looked at
+  least 5mm above the plate at Z 5.33mm, judged by eye).
+- Homing makes the printer heat the nozzle and run its fans by itself. The
+  confirmation says so; on the tested printer the nozzle read 103°C shortly
+  after homing and 60°C a few minutes later, and the plugin cannot prevent it.
+- If you print with OrcaSlicer's own Print button, OrcaSlicer stores the
+  access code in the printer preset, in plain text, on your PC. That file is
+  OrcaSlicer's, outside this plugin's control; the plugin does not store the
+  access code.
 
 ## Handling secrets
 

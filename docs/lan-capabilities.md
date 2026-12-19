@@ -10,8 +10,8 @@ plugin or sent to its unauthenticated camera port.
 |---|---|---|
 | Connection and information | Explicit private IPv4, printer name and firmware | SDK `/system/info`, MQTT registration and heartbeat; attributes `1001`. |
 | Live status | Job, layers, progress, temperatures, fans, light, position, speed, Canvas, fault codes, filament sensor, and the raw state and sub-state codes | Full MQTT status `1002`; optional Canvas `2005`. State and sub-state names follow the vendor panel's tables (states −1 to 17). Faults come from `machine_status.exception_status` and `exception.exception_code`; the sensor from `extruder.filament_detected`. No dependence on WAN updates or discovery. |
-| Upload and print | Upload an exported `.gcode` or `.gcode.3mf`, inspect the stored job, map every reported tool, and explicitly start | SDK chunked `PUT /upload` and `1020`; ElegooSlicer's start path maps the sliced index to `t`, the CANVAS ID to `canvas_id`, and the tray ID to `tray_id`. Use the printer's reported tool IDs; never infer or auto-start. When the printer answers `1026` (no bed-leveling data), ElegooSlicer and the vendor panel resend with `bedlevel_force: true` on their own; the plugin explains the refusal and resends only after a separate confirmation. Upload errors `9000`–`9010` are reported by name. |
-| Print and machine controls | Pause/resume/stop; nozzle/bed, part/aux/chamber fans, light, speed; home/jog, bed leveling, vibration, PID and self-check; rename | The ElegooSlicer LAN panel supplies the request shapes beyond the SDK adapter. Jogging requires an idle printer and reported homing of the axis, calibration requires idle, and controls are bounded. Every control asks for OrcaSlicer's confirmation dialog first except the light and jogging, which are sent at once. Jog steps are limited to -5mm, -1mm, 1mm and 5mm, and a negative Z step raises the bed toward the nozzle (see Physical verification). A negative Z step of any size is refused when it would take Z below 5mm (the user's floor; Z 0 is believed to be the nozzle contact, which is not confirmed) and when the printer reports no Z. A move's acknowledgement means the printer accepted it, not that it finished, and the reported Z lags the motion, so the check also counts the Z steps already sent until the reported Z comes within 0.5mm of where they lead or 30s have passed; a step the printer rejects is not counted. |
+| Upload and print | Upload an exported `.gcode` or `.gcode.3mf`, inspect the stored job, map every reported tool, and explicitly start | SDK chunked `PUT /upload` and `1020`; ElegooSlicer's start path maps the sliced index to `t`, the CANVAS ID to `canvas_id`, and the tray ID to `tray_id`. Use the printer's reported tool IDs; never infer or auto-start. When the printer answers `1026` (no bed-leveling data), ElegooSlicer and the vendor panel resend with `bedlevel_force: true` on their own; the plugin explains the refusal and resends only after a separate confirmation. Upload errors `9000`–`9010` are reported by name. OrcaSlicer's own **Print** button (Host Type Elegoo Link, printer agents off) uploads a `.gcode` through the same `PUT /upload` and never starts the print: OrcaSlicer 2.5.4's Elegoo Link host declares no post-upload action for this printer. The plugin receives OrcaSlicer's `UploadStarted` and `UploadFinished` events (a lifecycle handler; no listener and no extra permission). While the tab is connected and idle it reads the internal file list when the upload starts (`1044`, 20 entries per page, up to 10 pages, at the plugin's normal request pace) and, after a successful finish, reads it again straight away and then every 2s for up to 20s, until exactly one `.gcode` or `.gcode.3mf` entry is new or has another size or creation time than before. It then reads that file's details (`1046`) and offers it in the tab, where the Canvas mapping, OrcaSlicer's confirmation, the readiness checks and the bed-leveling rules are the same as for any stored file. When no entry or several entries qualify, when the tab did not see the upload begin, or when OrcaSlicer reports an error code, the notice bar says so and the user chooses the file in the list; nothing is started. The event does not say which printer an upload was for. Not yet confirmed on a real printer: the whole path, including whether the events reach the plugin for this host. |
+| Print and machine controls | Pause/resume/stop; nozzle/bed, part/aux/chamber fans, light, speed; home/jog, bed leveling, vibration, PID and self-check; rename | The ElegooSlicer LAN panel supplies the request shapes beyond the SDK adapter. Jogging requires an idle printer and reported homing of the axis, calibration requires idle, and controls are bounded. Every control asks for OrcaSlicer's confirmation dialog first except the light and jogging, which are sent at once. Jog steps are limited to -5mm, -1mm, 1mm and 5mm, and a negative Z step raises the bed toward the nozzle (see Physical verification). A negative Z step of any size is refused when it would take Z below 5mm (the user's floor; Z 0 is believed to be the nozzle contact, which is not confirmed) and when the printer reports no Z. A move's acknowledgement means the printer accepted it, not that it finished, and the reported Z lags the motion, so the check also counts the Z steps already sent until the reported Z comes within 0.5mm of where they lead or 30s have passed; a step the printer rejects is not counted. Home asks for confirmation, which warns that the printer may heat the nozzle and run its fans while homing. The printer acknowledges `1026` only when homing has finished (about 50s for all axes on firmware 02.02.00.03), so the plugin waits up to 120s for it. |
 | External spool and Canvas | Read or edit material metadata; load/unload; auto-refill; connected trays and active slot | LAN calls `1024`, `1025`, `1055`, `1061` (the reply carries `mono_filament_info`), `2001`–`2005`. Read-side nozzle-temperature field names differ from `filament_min_temp` and `filament_max_temp` on writes. The editor takes type, code and range from the vendor panel's filament table (50 entries), so the printer only receives combinations it knows. |
 | Project filaments | Assign an existing compatible OrcaSlicer preset that matches a selected occupied tray to an existing project slot | Uses the confirmed CC2 material type and OrcaSlicer's preset transaction. No silent assignments, project recoloring, preset creation, or native **Sync** replacement. |
 | Printer files and history | Internal storage and USB folders; inspect, download or delete files; recent print history and entry deletion | LAN `1044`, `1046`, `1047`, `1036` and `1038` take their request shapes from the vendor LAN panel (USB lists send `dir` with a trailing slash, USB file details send no `dir`), plus authenticated HTTP `/download`. The plugin shows no storage capacity: `1048` has no official source (the SDK's adapter has it commented out, and in the panel it is an enum entry and an unused wrapper), its answer from a real printer does not match the touchscreen, and no other LAN request known to the plugin reports the size of the file storage (see the firmware notes). Firmware can decline file-list or history requests (see the firmware notes). |
@@ -137,19 +137,28 @@ on Windows 11 and a Centauri Carbon 2 with firmware 02.02.00.03.
    earlier session on 0.4.2 (printer already homed, 1mm steps, no Z readings)
    agrees: Z -1 moved the tray up toward the nozzle and Z +1 moved it down,
    which is also the vendor panel's convention.
-   **Home** with all axes asks for OrcaSlicer's confirmation and finishes
-   normally in about 20s. Right after it the tab reported X 52.5mm, Y 264mm
-   and Z 5.33mm, so with the 5mm Z floor every negative Z step is refused until
-   a positive step has raised Z.
-   *Z floor, verified on hardware* (same user and tab): from Z 17.33mm three
+   **Home** with all axes asks for OrcaSlicer's confirmation. *Verified on
+   hardware* by the user on 2026-12-19 with the 0.5.0 tab: from Z 20.33mm it
+   landed at X 52.5mm, Y 264mm and Z 5.33mm, as after the first homing, and it
+   took about 50s, timed to the printer's acknowledgement. The printer heated
+   the nozzle and ran its fans by itself during it: the nozzle read 103°C
+   shortly afterwards and 60°C on the touchscreen a few minutes later. With the
+   5mm Z floor every negative Z step is refused after homing until a positive
+   step has raised Z. With the same tab, X +1mm and then -1mm returned to
+   52.5mm, and the light and every jog press were sent without a dialog.
+   *Z floor, verified on hardware* (same user, 0.4.4 tab): from Z 17.33mm three
    quick -5mm clicks gave two accepted and the third refused, with Z settling
    at 7.33mm within about 3s; repeated -1mm presses stopped at Z 5.33mm, and
    every press that would have gone below 5mm was refused without moving the
-   bed (known from the Z reading and the bed; the refusal text was not seen).
+   bed (known from the Z reading and the bed). With the 0.5.0 tab the user
+   then saw the refusal text for a -1mm step at Z 5.33mm: "Z is 5.33mm, so a
+   -1mm step would take it below the 5mm floor. No command was sent."
    *Clearance:* at Z 5.33mm the nozzle looked at least 5mm above the plate (by
    eye, not measured) and nothing touched or scraped. That Z 0 is the nozzle
-   contact is *not confirmed*. *Unverified:* anything below Z 5mm, and the
-   wording of the refusal notice.
+   contact is *not confirmed*. *Unverified:* anything below Z 5mm, the wording
+   of the refusal while earlier moves are still under way, of the notice for a
+   printer that reports no Z, and of the notices for a printer that is not idle
+   or an axis that is not homed.
 3. Read-only calls: external spool, file lists (internal and USB), history,
    and the camera (stream address, repeated start and stop).
    *Verified on hardware, field by field:* printer information, the
@@ -174,12 +183,21 @@ on Windows 11 and a Centauri Carbon 2 with firmware 02.02.00.03.
    confirmation) the Fans table showed Part 50%, Auxiliary 50% and Chamber
    50%, with Controller at 100% at idle, and each went back to 0; the nozzle
    set to 100°C and the bed to 40°C each asked for confirmation, reached the
-   value and went back to 0. *Unverified:* the wording of the refusal and
-   acknowledgement notices, homing a single axis, Canvas load and unload,
-   auto-refill, the calibrations, speed and rename.
+   value and went back to 0. With the 0.5.0 tab (same user and printer) the
+   notice "Printer acknowledged the command." appeared after an X jog, the
+   light, a fan command and Home all, and the Fans table showed 50% and then
+   0% for the Chamber fan. *Unverified:* homing a single axis, Canvas load and
+   unload, auto-refill, the calibrations, speed and rename.
 5. Upload without starting, inspect the file, compare a small multicolor
    file's tool IDs with the prepared Canvas assignments, then delete it.
-   *Unverified.*
+   *Unverified.* **OrcaSlicer's own Print button** (printer agents off, Host
+   Type Elegoo Link, the system preset): with the tab connected and idle,
+   upload a small file with it and check OrcaSlicer's Python log for
+   `OrcaSlicer upload event UploadStarted, code Ok` and `UploadFinished, code
+   Ok`, then the notice bar, the file's details under Upload, files, and
+   printing and OrcaSlicer's notification; then try an upload that adds no new
+   file and one that adds two. *Unverified:* the upload through the stock host,
+   that the events reach the plugin, and the identification rules and timings.
 6. A first print from internal storage. On a printer without leveling data,
    confirm the error 1026 refusal and the forced-leveling start.
    *Unverified.*
@@ -200,3 +218,7 @@ The plugin inside OrcaSlicer 2.5.4 on Windows (not a printer check):
 | First **Connect** is blocked once on the plugin's worker thread, OrcaSlicer prompts for the printer's address, and the next **Connect** works | verified, as predicted from the source |
 | A targetless file-write prompt (`FsReadWrite:open`) when the tab is first shown | does not appear: with the cached bytecode deleted, the tab builds with no dialog, no new bytecode file and no event-level grant (verified on hardware); a test fails if building the page imports a module for the first time |
 | A hidden tab for about 3 minutes keeps the session | verified (3 minutes, one platform) |
+| The plugin is listed as `ElegooCentauriCarbon2withCanvasLAN` 0.5.0 in File > Plugins, and the tab and the dialogs carry the full title | verified by the user on 2026-12-19 |
+| The notice bar stays in view in a window smaller than the screen, scrolled down to the Jog form | verified by the user on 2026-12-19 |
+| On a narrow OrcaSlicer window the tab bar blanks the last tab's label and restores it when the window is widened | observed by the user on 2026-12-19; OrcaSlicer's behavior, not the plugin's |
+| OrcaSlicer's `UploadStarted` and `UploadFinished` events reach the plugin when its Print button uploads to this printer | not yet confirmed; the plugin logs one line per event so that this can be checked |

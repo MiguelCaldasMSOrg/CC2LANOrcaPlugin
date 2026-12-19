@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ElegooCentauriCarbon2withCanvasLAN"
-version = "0.5.0"
+version = "0.6.0"
 description = "Print, control and monitor an Elegoo Centauri Carbon 2 with Canvas over your local network only, never the cloud."
 requires-python = ">=3.12"
 readme = "README.md"

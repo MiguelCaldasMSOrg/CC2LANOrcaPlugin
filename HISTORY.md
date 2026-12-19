@@ -286,3 +286,112 @@
   3.12, and its own page passed the browser check (27 checks in a window of
   876 by 508 pixels) while the same check failed on pages whose notice is not
   kept in view.
+
+## 2026-12-19, and after: Round 6 on the real printer, Home, the Print button, 0.6.0
+
+- The CC2 dashboard was added to the repository under `tools/cc2-dashboard/`:
+  one HTML file that talks MQTT over WebSocket (port 9001) to the printer from
+  a local file, with no server and nothing to install. It shows the printer's
+  state and the camera and, behind an Unlock button, a confirmation and a
+  fresh status read, sends seven commands: the chamber light, fans, heater
+  targets, print speed, pause, resume and stop. Its 137 unit tests pass on
+  Node 22 and on Node 24 (run again here); its builder also reports browser
+  runs in Chrome, Edge and Firefox against a simulator and a mutation run of
+  49 faults, all caught. On a real printer, while idle, its display, the
+  light, the fans and the heater targets were used. README.md, AGENTS.md, the
+  capability notes and SECURITY.md point to it. A usage comment in its
+  simulator named an address of the development PC (a virtual network
+  adapter, not the printer); it now holds a placeholder, and AGENTS.md says
+  that no real address, access code, serial number or MAC address goes into a
+  commit, a fixture, a document or a comment. The commit that added the
+  dashboard keeps the old comment.
+- Round 6, done by the user (not by an agent) on a real printer (firmware
+  02.02.00.03) with the 0.5.0 tab on 2026-12-19:
+  - The notice bar stayed in view in a window smaller than the screen,
+    scrolled down to the Jog form.
+  - A -1mm Z step at Z 5.33mm was refused with "Z is 5.33mm, so a -1mm step
+    would take it below the 5mm floor. No command was sent.", and "Printer
+    acknowledged the command." appeared after an X jog, the light, a fan
+    command and Home all.
+  - The tab and dialog titles read the full title, and File > Plugins listed
+    the plugin as ElegooCentauriCarbon2withCanvasLAN 0.5.0.
+  - X +1mm and then -1mm returned to 52.5mm. The light and every jog press had
+    no dialog.
+  - The Fans table showed 50% and then 0% for the Chamber fan.
+  - Home all landed at X 52.5mm, Y 264mm and Z 5.33mm again, from Z 20.33mm.
+    It took about 50s, timed to the acknowledgement; Round 5 had recorded
+    about 20s for the same move, and the timed figure is the one used. The
+    printer heated the nozzle and ran its fans by itself during it: the nozzle
+    read 103°C shortly afterwards, and 60°C on the touchscreen a few minutes
+    later.
+  - On a narrow window OrcaSlicer's tab bar blanks the last tab's label and
+    restores it when the window is widened.
+  - Still unconfirmed: the wording of the refusal while earlier moves are
+    still under way, of the notice for a printer that reports no Z, and of the
+    notices for a printer that is not idle or an axis that is not homed;
+    homing a single axis; the gap between nozzle and plate (there is no
+    measuring device); the stock upload path and the plugin's handling of
+    OrcaSlicer's upload events.
+- Home: the acknowledgement limit was 50s, the vendor panel's value, which
+  left almost no margin against a homing that takes about 50s; it is now 120s.
+  The confirmation now reads "Home XYZ? The printer may heat the nozzle and
+  run its fans while homing. Make sure the printer is clear." (with the axis
+  in place of XYZ for a single axis), because the printer heats the nozzle by
+  itself while homing.
+- Printing from OrcaSlicer's own Print button. Reading OrcaSlicer 2.5.4's
+  source and wiki (no printer contact) showed that, with printer agents off
+  and an Elegoo Link host set, the button uploads the sliced file to the
+  printer and never starts it, and that OrcaSlicer raises upload events to
+  every loaded capability. The plugin now handles `UploadStarted` and
+  `UploadFinished`:
+  - The handler does no file, network or UI work and never raises. It writes
+    one line to OrcaSlicer's Python log (the event and its code, never a file
+    name or path), ignores every other event, and only while the tab is
+    connected queues a record for the commands worker.
+  - When the upload starts and the tab is connected and idle, the worker reads
+    the printer's internal file list (20 entries per page, up to 10 pages) and
+    keeps each sliced file's creation time and size. After a successful finish
+    it reads the list again straight away and then every 2s for up to 20s,
+    until exactly one `.gcode` or `.gcode.3mf` entry is new or differs. It
+    inspects that file and puts it in the tab as a file uploaded from the tab
+    would be, so the Canvas mapping, OrcaSlicer's confirmation, the readiness
+    checks and the bed-leveling rules are unchanged. A banner in the file's
+    details says that OrcaSlicer uploaded it, and OrcaSlicer shows one
+    notification, from the worker thread, that names the printer-side file.
+  - No entry, several entries, a finish the tab did not see begin, a printer
+    that does not answer, and an error code from OrcaSlicer (its message,
+    cleaned) are reported in the notice bar, and the user chooses the file in
+    the list.
+  - No print starts by itself in any of these paths, nothing is done while the
+    tab is not connected, and the plugin asks for no new permission and opens
+    no listener. The event does not say which printer an upload was for.
+  - None of this has run in OrcaSlicer yet. Whether the events reach the
+    plugin for this host is the open question, and the log line is there to
+    answer it.
+- The README describes printing from OrcaSlicer's own Print button: turn off
+  *Use printer agents instead of print hosts*, set Host Type Elegoo Link in
+  the Connection dialog, and use the system preset rather than a wizard-made
+  copy, whose printer model fails OrcaSlicer's check for this printer.
+  OrcaSlicer keeps the access code in the printer preset in plain text on the
+  PC, and with printer agents on, **Print plate** goes to OrcaSlicer's
+  built-in placeholder agent and does nothing.
+- All 264 tests pass on Python 3.14 and on OrcaSlicer's bundled Python 3.12.13
+  with `paho-mqtt==2.1.0` (238 before, plus the Home, observer, stand-in,
+  lazy-import, banner and file-list tests). The test stand-in for OrcaSlicer's
+  API now has the lifecycle events and codes, the event context and
+  `push_notification`, and flags a printer request, a dialog, a notification
+  or a file open inside a handler. The new rules were also broken on purpose
+  in memory (the handler reading the printer or pushing the notification
+  itself, queuing work while the tab is not connected, writing no log line or
+  one with the file name, treating every event or an error code as an upload,
+  an uncleaned error message, a print started after the offer, a notification
+  with a path or without a guard, the first of several files taken, a changed
+  file ignored, no polling window, a result or a baseline after the session
+  ended, a missing or another session's baseline, a baseline surviving a
+  warning, a busy tab taking a baseline, and the old Home prompt and limit)
+  and a test failed each time. The built wheel was extracted and imported as
+  `centauri_canvas` under 3.12 (one capability, the same permissions), and its
+  own page passed the browser check (85 checks in a window of 876 by 508
+  pixels, including the banner and the new notices) while the same check
+  failed on pages whose banner ignores the printer state or the file, builds
+  its text as HTML, or whose notice is not kept in view.

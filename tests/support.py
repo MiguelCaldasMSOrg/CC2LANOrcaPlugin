@@ -9,6 +9,7 @@
   (slow or dropped acknowledgements, pushes, rate limiting, drip bodies) can be scripted.
 """
 
+import enum
 import json
 import socket
 import sys
@@ -65,6 +66,49 @@ class Dialog:
     buttons: str
     icon: str
     thread: str
+
+
+@dataclass
+class Notification:
+    level: object
+    text: str
+    hyper_text: str
+    on_click: object
+    thread: str
+
+
+# The events and codes of orca.LifecycleEvent and orca.LifecycleEvtCode (wiki: lifecycle_events).
+LIFECYCLE_EVENTS = (
+    "NewProject", "ProjectOpened", "ProjectBeforeSave", "ProjectAfterSave", "ProjectClosed", "ProjectDirtyChanged",
+    "SliceStarted", "SliceGeometryFinished", "GCodeExportStarted", "GCodeExportFinished", "SlicingJobComplete",
+    "ObjectAdded", "ObjectDeleted", "ObjectTransformed", "ObjectChanged", "ObjectRenamed",
+    "PlateCreated", "PlateDeleted", "PlateSelected", "PlateRenamed", "PresetSelected", "PresetSaved",
+    "PrintStateChanged", "DeviceOnline", "DeviceOffline", "DeviceDiscovered", "DeviceSelected",
+    "UploadStarted", "UploadFinished", "PrintJobStarted", "PrintJobFinished", "SendJobStarted", "SendJobFinished",
+)
+LifecycleEvent = enum.Enum("LifecycleEvent", LIFECYCLE_EVENTS)
+LifecycleEvtCode = enum.Enum("LifecycleEvtCode", ("Ok", "Error", "Warn"))
+NotificationLevel = enum.Enum("NotificationLevel", (
+    "RegularNotificationLevel", "HintNotificationLevel", "ProgressBarNotificationLevel",
+    "PrintInfoNotificationLevel", "PrintInfoShortNotificationLevel", "ImportantNotificationLevel",
+    "WarningNotificationLevel", "SeriousWarningNotificationLevel", "ErrorNotificationLevel",
+))
+
+
+@dataclass(frozen=True)
+class LifecycleEventContext:
+    """Stands in for orca.LifecycleEventContext: read-only fields that keep their defaults when an event has no use for them."""
+
+    name: str = ""
+    code: object = LifecycleEvtCode.Ok
+    msg: str = ""
+    id: str = ""
+    previous_name: str = ""
+    device_id: str = ""
+    job_id: str = ""
+    source: str = ""
+    index: int = -1
+    dirty: bool = False
 
 
 class _Dialogs:
@@ -239,13 +283,34 @@ class _Presets:
 class _Host:
     def __init__(self):
         self.dialogs = _Dialogs()
-        self.ui = types.SimpleNamespace(message=self.dialogs.message)
+        self.notifications: list[Notification] = []
+        self.notification_error: Exception | None = None
+        self.ui = types.SimpleNamespace(
+            message=self.dialogs.message, push_notification=self._push_notification, NotificationLevel=NotificationLevel,
+        )
         self.storage_dir: str | None = None
         self.storage_error: Exception | None = None
         self.storage_calls: list[tuple[str, bool]] = []
         self.presets = _Presets(["PLA Basic @CC2", "Generic PLA"])
         self.plugin = types.SimpleNamespace(storage=self._storage)
         self.preset = types.SimpleNamespace(filament=self.presets.editor())
+
+    def _push_notification(self, notification_level, text, hyper_text="", on_click=None):
+        if not isinstance(notification_level, NotificationLevel):
+            raise TypeError("push_notification() takes an orca.host.ui.NotificationLevel")
+        if not isinstance(text, str) or not isinstance(hyper_text, str):
+            raise TypeError("push_notification() takes text and hyper_text strings")
+        text.encode("utf-8")
+        if on_click is not None and not callable(on_click):
+            raise TypeError("on_click must be callable")
+        if getattr(_callback, "active", False):
+            violations.append("a notification was pushed inside the handler")
+            raise AssertionError(violations[-1])
+        if self.notification_error is not None:
+            raise self.notification_error
+        self.notifications.append(
+            Notification(notification_level, text, hyper_text, on_click, threading.current_thread().name)
+        )
 
     def _storage(self):
         self.storage_calls.append((threading.current_thread().name, getattr(_callback, "active", False)))
@@ -277,6 +342,11 @@ orca.request_permissions = _request_permissions
 orca.register_capability = _register_capability
 orca.pages = types.SimpleNamespace(PagesPluginCapabilityBase=_PagesBase)
 orca.host = host
+orca.LifecycleEvent = LifecycleEvent
+orca.LifecycleEvtCode = LifecycleEvtCode
+orca.LifecycleEventContext = LifecycleEventContext
+for _member in LifecycleEvent:
+    setattr(orca, _member.name, _member)  # the host also exports each event at module level
 sys.modules["orca"] = orca
 
 
@@ -340,6 +410,9 @@ def _audit_hook(event, args):
         if args and type(args[0]) is int and _in_plugin_code():
             violations.append("plugin code opened a file descriptor (OrcaSlicer would ask for an event-level grant)")
             raise PermissionError("audit permission required")
+        if getattr(_callback, "active", False):
+            violations.append("a file was opened inside the handler")
+            raise AssertionError(violations[-1])
         return
     if event not in _FORBIDDEN_IN_CALLBACK and not (audit.enabled and event.startswith(("socket.", "http.client."))):
         return
@@ -359,6 +432,19 @@ def deliver(tab, data: dict) -> None:
     _callback.active = True
     try:
         tab.on_message(payload)
+    finally:
+        _callback.active = False
+
+
+def deliver_event(tab, event, ctx=None) -> None:
+    """Call on_lifecycle_event as the host does: on the thread that raised the event, inside the handler scope.
+
+    The host logs and swallows an exception from the handler; here it is left to propagate, so a handler that
+    raises fails its test.
+    """
+    _callback.active = True
+    try:
+        tab.on_lifecycle_event(event, LifecycleEventContext() if ctx is None else ctx)
     finally:
         _callback.active = False
 
@@ -461,6 +547,9 @@ class FakeSession:
             self._urgency.on = previous
 
     def request(self, method, params=None, *, timeout=None, priority=False, cancel=None):
+        if getattr(_callback, "active", False):
+            violations.append("a printer request was made inside the handler")
+            raise AssertionError(violations[-1])
         urgent = priority or getattr(self._urgency, "on", False)
         with self._lock:
             self.calls.append(Call(method, json.loads(json.dumps(params or {})), urgent, threading.current_thread().name))

@@ -179,6 +179,7 @@
       <thead><tr><th>File</th><th>Bytes</th><th>Layers</th><th>Inspect</th></tr></thead><tbody id="files"></tbody>
     </table></div>
     <div id="file-detail" hidden>
+      <p id="observed" role="status" hidden></p>
       <h3 id="filename"></h3>
       <p id="file-info"></p>
       <div class="controls"><button id="download-file">Download file</button><button id="delete-file">Delete file</button></div>
@@ -412,6 +413,13 @@ function renderFiles(state, disabled) {
         ui("filename").textContent = detail.name;
         ui("file-info").textContent = `${value(detail.size, " bytes")} \u00b7 ${value(detail.layers, " layers")} \u00b7 ${value(detail.seconds, "s")}`;
     }
+    const observed = state.observed_upload;
+    const fromOrcaSlicer = Boolean(detail && observed && observed.path === detail.path && state.snapshot?.idle);
+    const observedTools = (detail?.tools || []).map(tool => `T${tool.tool}`).join(", ");
+    ui("observed").hidden = !fromOrcaSlicer;
+    ui("observed").textContent = fromOrcaSlicer
+        ? `Uploaded by OrcaSlicer: ${detail.name}${observedTools ? ` (tools ${observedTools})` : ""}. Choose the filament below and confirm to start.`
+        : "";
     const key = JSON.stringify([detail, trays.map(tray => [tray.canvas, tray.id, tray.material, tray.color])]);
     if (key !== mappingKey) {
         mappingKey = key;
