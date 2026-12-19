@@ -24,6 +24,13 @@
   although the local `.venv` is Python 3.14. Run the tests under 3.12 as well,
   with `paho-mqtt==2.1.0` installed.
 - **LAN only.** Never add Elegoo Cloud or WAN use, or a fallback to either.
+- **Dashboard.** `tools/cc2-dashboard/` is a separate JavaScript project
+  (`.esproj`, Node 22 or later, no dependencies). Run its tests with
+  `npm test` inside the folder, and rebuild `cc2-dashboard.html` with
+  `npm run build` after any change under `src/` (`npm run check` fails on a
+  stale file). It sends reads freely and the seven commands only after Unlock,
+  a confirmation and a fresh status read; `src/protocol.js` holds the two
+  tables.
 - **Docs.** `README.md` describes current usage and status only; milestones go
   in `HISTORY.md`. The README never names versions other than the current one
   as narrative, never says what used to be broken or was fixed, and never
