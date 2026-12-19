@@ -11,7 +11,7 @@ from unittest.mock import Mock, call, patch
 from urllib.parse import parse_qs, urlsplit
 
 import support
-from cc2_lan_orca_plugin import camera, lan, page, telemetry
+from centauri_canvas import camera, lan, page, telemetry
 
 _ACCESS_CODE = "fake+code&123"
 _SERIAL = "FAKE-CC2"

@@ -11,7 +11,7 @@ from .text import clean_text
 # millimetres. Z 0 is believed to be the nozzle contact, which is unverified.
 Z_FLOOR_MM = 5
 # A move is acknowledged when the printer accepts it, and the Z it reports lags the motion. The steps
-# already sent count until the reported Z gets there, or for a little longer than the 25 s the vendor
+# already sent count until the reported Z gets there, or for a little longer than the 25s the vendor
 # panel allows a move.
 _Z_HOLD_SECONDS = 30.0
 _Z_ARRIVED_MM = 0.5
@@ -63,11 +63,11 @@ class ZFloor:
             self._expected = None
         after = reported if self._expected is None else self._expected
         if step < 0 and min(reported, after) + step < Z_FLOOR_MM:
-            where = f"Z is {reported:.2f} mm"
+            where = f"Z is {reported:.2f}mm"
             if after < reported:
-                where += f" and should reach {after:.2f} mm once the moves already sent finish"
+                where += f" and should reach {after:.2f}mm once the moves already sent finish"
             raise ReplyError(
-                f"{where}, so a {step:+} mm step would take it below the {Z_FLOOR_MM} mm floor. No command was sent."
+                f"{where}, so a {step:+}mm step would take it below the {Z_FLOOR_MM}mm floor. No command was sent."
             )
         return after
 
@@ -109,7 +109,7 @@ def _material(payload: dict) -> dict:
 def _material_summary(material: dict) -> str:
     return (
         f"{material['brand']} {material['filament_name']} ({material['filament_type']}, "
-        f"{material['filament_min_temp']}-{material['filament_max_temp']} \u00b0C, {material['filament_color']})"
+        f"{material['filament_min_temp']}-{material['filament_max_temp']}\u00b0C, {material['filament_color']})"
     )
 
 
@@ -152,7 +152,7 @@ def make_control(action: str, data: dict) -> Control:
         axis = data.get("axes")
         distance = data.get("distance")
         if axis not in ("x", "y", "z") or type(distance) is not int or distance not in (-5, -1, 1, 5):
-            raise LanError("Choose a 1 mm or 5 mm step on X, Y, or Z.")
+            raise LanError("Choose a 1mm or 5mm step on X, Y, or Z.")
         return Control(Method.MOVE, {"axes": axis, "distance": distance}, "")
     if action == "rename":
         name = _text(data.get("name"), limit=32, label="printer name")

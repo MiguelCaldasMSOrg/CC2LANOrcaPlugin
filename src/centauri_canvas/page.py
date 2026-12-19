@@ -39,7 +39,8 @@ _PAGE_TIMEOUT = 150.0
 _COMMAND_BACKLOG = 64
 _CONTROL_BACKLOG = 8
 _WORKER_IDLE = 1.0
-_PAGE_LOST = "The CC2 LAN tab stopped responding or was disabled, so the printer connection was closed."
+TITLE = "Elegoo Centauri Carbon 2 with Canvas LAN"
+_PAGE_LOST = f"The {TITLE} tab stopped responding or was disabled, so the printer connection was closed."
 _PANEL_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "panel.html")
 _NO_ROUTE = frozenset({errno.ENETUNREACH, errno.EHOSTUNREACH, errno.ENETDOWN, errno.EHOSTDOWN})
 _CONFIRMATIONS = {
@@ -112,7 +113,7 @@ def _read_panel() -> str:
         return files(__package__).joinpath("panel.html").read_text(encoding="utf-8")
 
 
-_CSP_OFF_VARIABLE = "CC2_LAN_DISABLE_CSP"
+_CSP_OFF_VARIABLE = "CENTAURI_CANVAS_DISABLE_CSP"
 _INLINE_SCRIPT = re.compile(r"<script>(.*?)</script>", re.S)
 
 
@@ -205,7 +206,7 @@ class ConnectionPage(orca.pages.PagesPluginCapabilityBase):
         }
 
     def get_name(self):
-        return "CC2 LAN"
+        return TITLE
 
     def get_ui(self):
         # The host calls this with the plugin's context; resolving the storage folder here keeps
@@ -290,7 +291,7 @@ class ConnectionPage(orca.pages.PagesPluginCapabilityBase):
     @staticmethod
     def _note(error: BaseException) -> None:
         if sys.stderr is not None:
-            sys.stderr.write(f"CC2 LAN: unexpected {describe(error)}\n")
+            sys.stderr.write(f"{TITLE}: unexpected {describe(error)}\n")
 
     def _page_lost(self) -> bool:
         return monotonic() - self._page_seen > _PAGE_TIMEOUT
@@ -608,7 +609,7 @@ class ConnectionPage(orca.pages.PagesPluginCapabilityBase):
 
     def _confirm(self, prompt: str) -> str | None:
         try:
-            return orca.host.ui.message(prompt, title="CC2 LAN", buttons="yes_no", icon="warning")
+            return orca.host.ui.message(prompt, title=TITLE, buttons="yes_no", icon="warning")
         except Exception:
             return None
 
@@ -882,7 +883,7 @@ class ConnectionPage(orca.pages.PagesPluginCapabilityBase):
         try:
             size = data.get("size")
             if type(size) is not int or not 0 < size <= transfer.UPLOAD_LIMIT:
-                raise LanError("Choose a nonempty sliced file no larger than 512 MiB.")
+                raise LanError("Choose a nonempty sliced file no larger than 512MiB.")
             filename = transfer.new_upload_name(data.get("name"))
             with self._lock:
                 _, _, owner = self._transfer_context()

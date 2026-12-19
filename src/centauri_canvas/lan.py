@@ -80,9 +80,9 @@ class Method(IntEnum):
     CANVAS = 2005
 
 
-# Acknowledgement limits in seconds. The vendor LAN panel allows 5 s by default, 60 s for
-# pause/resume/stop, 300 s for feed/retract and Canvas load/unload, 50 s to home, 25 s to move
-# and 30 s for file and history lists; a few shorter calls keep the plugin's own larger value.
+# Acknowledgement limits in seconds. The vendor LAN panel allows 5s by default, 60s for
+# pause/resume/stop, 300s for feed/retract and Canvas load/unload, 50s to home, 25s to move
+# and 30s for file and history lists; a few shorter calls keep the plugin's own larger value.
 _ACK_SECONDS = {
     Method.STATUS: 8.0, Method.ATTRIBUTES: 8.0, Method.START: 15.0,
     Method.PAUSE: 60.0, Method.STOP: 60.0, Method.RESUME: 60.0,

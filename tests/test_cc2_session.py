@@ -10,8 +10,8 @@ from threading import Event, Thread
 from unittest.mock import patch
 
 import support
-from cc2_lan_orca_plugin import errors, lan
-from cc2_lan_orca_plugin.errors import Disconnected
+from centauri_canvas import errors, lan
+from centauri_canvas.errors import Disconnected
 from paho.mqtt import client as paho_client
 
 

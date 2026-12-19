@@ -36,11 +36,11 @@ Only mode. It never uses a cloud service and never falls back to WAN.
 - Nothing asks before a light or jog command, so these limits are what remain
   for them. The tab can only select from the plugin's fixed set of actions,
   and the plugin validates the parameters itself: the light is on or off, and
-  a jog is X, Y or Z by exactly -5, -1, 1 or 5 mm. Before sending, the plugin
-  reads the printer's current status and refuses unless the printer is in a
-  state that accepts the command; a jog also needs an idle printer and the
-  axis already homed. A negative Z step is also refused if it would take Z
-  below 5 mm, judged from the Z the printer reports and the Z steps the
+  a jog is X, Y or Z by exactly -5mm, -1mm, 1mm or 5mm. Before sending, the
+  plugin reads the printer's current status and refuses unless the printer is
+  in a state that accepts the command; a jog also needs an idle printer and
+  the axis already homed. A negative Z step is also refused if it would take Z
+  below 5mm, judged from the Z the printer reports and the Z steps the
   plugin has already sent (the reported Z lags the motion), or if the printer
   reports no Z. Only one operation runs at a time. The page's
   Content-Security-Policy and the sanitized printer text (below) apply as to
@@ -69,14 +69,20 @@ Only mode. It never uses a cloud service and never falls back to WAN.
   letters, digits, spaces and `. _ - +`; how the firmware treats other
   characters has not been tested.
 - The plugin has been exercised against one real printer and OrcaSlicer only
-  in part (installation, status, printer information, the internal file list,
-  history, the external-spool read, the camera and the direction of 1 mm Z
-  jogs), so behavior that depends on the rest of the plugin, including
-  sending the light and jog commands without a dialog and the Z floor, is
-  unverified on a real printer. See the README and the capability notes.
+  in part: installation, status, printer information, the internal file list,
+  history, the external-spool read, the camera, the light and jog buttons sent
+  without a dialog, homing all axes, the Z floor, the nozzle and bed
+  temperature targets and the fan controls. Behavior that depends on the rest
+  of the plugin, including the wording of the refusal and acknowledgement
+  notices and anything below Z 5mm, is unverified on a real printer. See the
+  README and the capability notes.
 - The Z floor is a software check on values the printer reports and on the
-  steps the plugin has sent. It cannot see motion the printer makes for other
-  reasons, and that Z 0 is the nozzle contact is unverified.
+  steps the plugin has sent. On a real printer, quick -5mm clicks from Z
+  17.33mm stopped at 7.33mm and presses that would have gone below 5mm were
+  refused without moving the bed. The check cannot see motion the printer
+  makes for other reasons, and that Z 0 is the nozzle contact is not
+  confirmed (the nozzle looked at least 5mm above the plate at Z 5.33mm,
+  judged by eye).
 
 ## Handling secrets
 

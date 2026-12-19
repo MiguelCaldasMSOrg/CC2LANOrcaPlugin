@@ -19,9 +19,9 @@ from threading import Event, Thread, current_thread
 from unittest.mock import patch
 
 import support  # installs the strict stand-in for OrcaSlicer's orca module; must come first
-import cc2_lan_orca_plugin as package
-from cc2_lan_orca_plugin import camera, device, jobs, lan, materials, net, page, telemetry, transfer
-from cc2_lan_orca_plugin.lan import Method
+import centauri_canvas as package
+from centauri_canvas import camera, device, jobs, lan, materials, net, page, telemetry, transfer
+from centauri_canvas.lan import Method
 
 _PANEL = Path(package.__file__).with_name("panel.html").read_text(encoding="utf-8")
 
@@ -61,13 +61,13 @@ class RegistrationTests(unittest.TestCase):
         support.reset_host()
 
     def test_the_plugin_asks_for_threads_and_the_loopback_socket_pair_only(self):
-        permissions, capabilities = support.load_plugin(package.CC2LanPlugin)
+        permissions, capabilities = support.load_plugin(package.CentauriCanvas)
         self.assertEqual(permissions["network_http"], ["http://127.0.0.1"])
         self.assertEqual(permissions.get("network_socket", []), [])
         self.assertTrue(permissions["threading"])
         self.assertEqual(capabilities, [page.ConnectionPage])
         name = capabilities[0]().get_name()
-        self.assertEqual(name, "CC2 LAN")
+        self.assertEqual(name, "Elegoo Centauri Carbon 2 with Canvas LAN")
         self.assertNotIn(";", name)
 
     def test_the_stub_rejects_what_the_host_rejects(self):
@@ -625,7 +625,7 @@ class ZFloorPageTests(PageTestCase):
         self.assertEqual(bed["moves"], [-5, -5])
         self.assertGreaterEqual(bed["z"], device.Z_FLOOR_MM)
         self.assertEqual(notices[:2], ["Printer acknowledged the command."] * 2)
-        self.assertTrue(all("below the 5 mm floor. No command was sent." in notice for notice in notices[2:]))
+        self.assertTrue(all("below the 5mm floor. No command was sent." in notice for notice in notices[2:]))
         self.assertEqual(support.host.dialogs.calls, [])
         support.deliver(tab, _operation("jog", axes="z", distance=5))
         support.settle(tab)
@@ -734,7 +734,10 @@ class ConfirmationMatrixTests(PageTestCase):
                 tab, _, writes = self.run_scenario(scenario, "yes")
                 self.assertEqual(writes, [method])
                 [dialog] = support.host.dialogs.calls
-                self.assertEqual((dialog.buttons, dialog.icon, dialog.title), ("yes_no", "warning", "CC2 LAN"))
+                self.assertEqual(
+                    (dialog.buttons, dialog.icon, dialog.title),
+                    ("yes_no", "warning", "Elegoo Centauri Carbon 2 with Canvas LAN"),
+                )
                 self.assertTrue(dialog.thread.startswith("cc2-"))
                 self.assertFalse(tab._state["action_pending"])
                 self.assertEqual(tab._state["controls_pending"], [])
@@ -950,7 +953,7 @@ class TransferHygieneTests(PageTestCase):
             with self.subTest(size=size):
                 support.deliver(tab, {"action": "upload-begin", "name": "plate.gcode", "size": size})
                 support.settle(tab)
-                self.assertIn("no larger than 512 MiB", tab.last_state["notice"])
+                self.assertIn("no larger than 512MiB", tab.last_state["notice"])
                 self.assertEqual(support.host.dialogs.calls, [])
                 self.assertIsNone(tab._upload)
         support.host.dialogs.answers = ["no"]
@@ -1254,7 +1257,7 @@ class PermissionFlowTests(PageTestCase):
 
     def test_first_connect_is_denied_once_with_one_prompt_then_works_after_approval(self):
         printer = self.printer_at_loopback_alias()
-        support.load_plugin(package.CC2LanPlugin)
+        support.load_plugin(package.CentauriCanvas)
         support.audit.enabled = True
         tab = self.new_tab()
         self.connect(tab, printer)
@@ -1273,7 +1276,7 @@ class PermissionFlowTests(PageTestCase):
     def test_without_the_declared_loopback_grant_the_mqtt_wakeup_socket_would_be_denied(self):
         printer = self.printer_at_loopback_alias()
         with patch.object(package, "_DECLARED_NETWORK", []):
-            support.load_plugin(package.CC2LanPlugin)
+            support.load_plugin(package.CentauriCanvas)
         support.audit.approve("127.0.0.2")
         support.audit.enabled = True
         tab = self.new_tab()
@@ -1361,7 +1364,7 @@ class PanelLoadTests(unittest.TestCase):
             "import sys",
             f"sys.path[:0] = {list(sys.path)!r}",
             "import support",
-            "from cc2_lan_orca_plugin import page",
+            "from centauri_canvas import page",
             "tab = page.ConnectionPage()",
             "tab._resolve_storage()",
             "before = set(sys.modules)",
@@ -1436,7 +1439,15 @@ class ContractTests(PageTestCase):
         self.assertEqual(session.calls, [])
 
     def test_the_jog_note_names_the_floor_the_code_enforces(self):
-        self.assertIn(f"A negative Z step is refused when it would take Z below {device.Z_FLOOR_MM} mm.", _PANEL)
+        self.assertIn(f"A negative Z step is refused when it would take Z below {device.Z_FLOOR_MM}mm.", _PANEL)
+
+    def test_the_notice_is_one_status_bar_at_the_top_of_the_tab_that_stays_in_view(self):
+        self.assertEqual(_PANEL.count('id="notice"'), 1)
+        self.assertTrue(_PANEL.split("<body>", 1)[1].lstrip().startswith('<p id="notice" role="status"></p>'))
+        rule = re.search(r"#notice\s*\{([^}]*)\}", _PANEL)
+        self.assertIsNotNone(rule)
+        for declaration in ("position: sticky", "top: 0", "min-height:", "background:"):
+            self.assertIn(declaration, rule.group(1))
 
 
 class PolicyTests(PageTestCase):

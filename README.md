@@ -1,4 +1,4 @@
-# CC2LANOrcaPlugin
+# Elegoo Centauri Carbon 2 with Canvas LAN
 
 An OrcaSlicer plugin for the Elegoo Centauri Carbon 2 with Canvas, using the
 printer's local network interface rather than Elegoo Cloud.
@@ -6,23 +6,26 @@ printer's local network interface rather than Elegoo Cloud.
 **Status: partly tested on real hardware.** Confirmed with OrcaSlicer 2.5.4 on
 Windows and a real Centauri Carbon 2 (firmware 02.02.00.03): installation, the
 tab, the permission prompts, live status of an idle printer (it matches the
-touchscreen), the direction of 1 mm Z jogs, printer information, the internal
-file list, print history, the external-spool read (only of an unset holder)
-and the camera. Not yet confirmed on real hardware: the light and jog buttons
-sending their command without a dialog (including 5 mm Z steps, the X and Y
-directions and the Z floor), homing, every other control, Canvas operations,
-USB storage, uploads, printing and time-lapses. They have been tested only
-against a simulated CC2 and a stub of OrcaSlicer's embedded plugin API, so
-treat them as unverified. Try it first with the printer idle, the plate clear
-and the printer's own Stop within reach, and see the
+touchscreen), printer information, the internal file list, print history, the
+external-spool read (only of an unset holder), the camera, the light buttons
+and jogging (both sent without a dialog), homing all axes, the Z floor, the
+nozzle and bed temperature targets, and the fan speed controls with the Fans
+table. Not yet confirmed on real hardware: the wording of the refusal and
+acknowledgement notices, anything below Z 5mm, every other control (speed,
+pause, resume and stop, calibrations, homing a single axis, rename), Canvas
+operations, USB storage, uploads, printing and time-lapses. Those have been
+tested only against a simulated printer and a stub of OrcaSlicer's embedded
+plugin API, so treat them as unverified. Try it first with the printer idle,
+the plate clear and the printer's own Stop within reach, and see the
 [physical verification checklist](docs/lan-capabilities.md#physical-verification)
 for what has been confirmed.
 
-Use **CC2 LAN** to upload sliced files, browse the files in printer storage,
-map each sliced tool to a Canvas tray, and explicitly start a print. The tab
-includes live printer status, pause/resume/stop, heater/fan/light/speed
-controls, homing/jogging and calibration, external spool and Canvas controls,
-print history, and camera and time-lapse access on supported firmware.
+Use the **Elegoo Centauri Carbon 2 with Canvas LAN** tab to upload sliced
+files, browse the files in printer storage, map each sliced tool to a Canvas
+tray, and explicitly start a print. The tab includes live printer status,
+pause/resume/stop, heater/fan/light/speed controls, homing/jogging and
+calibration, external spool and Canvas controls, print history, and camera and
+time-lapse access on supported firmware.
 
 The plugin can match a Canvas tray's material to an existing OrcaSlicer
 filament preset and assign it to a project slot with confirmation. It does
@@ -35,26 +38,30 @@ for project milestones and [LICENSE](LICENSE) for the Unlicense.
 
 ## Install in OrcaSlicer
 
-1. Build the wheel with the command in the development section below; it is
-   written to `dist/cc2_lan_orca_plugin-0.4.4-py3-none-any.whl`. If an earlier
-   CC2 LAN plugin is installed, **uninstall it first**. OrcaSlicer derives a
-   plugin's identity from the wheel's file name, so two versions are two
-   plugins that cannot both be active, and installing a plugin again resets
-   the permissions you granted it.
+1. Build the wheel with `.\.venv\Scripts\python.exe scripts\build_wheel.py`
+   (see the development section below); it is written to
+   `dist/elegoocentauricarbon2withcanvaslan-0.5.0-py3-none-any.whl`. If an
+   earlier version of this plugin is installed, **delete it first** (in
+   **File > Plugins**, right-click it and choose **Delete**). OrcaSlicer
+   derives a plugin's identity from the wheel's file name, so two versions are
+   two plugins that cannot both be active, and installing a plugin again
+   resets the permissions you granted it.
 2. In OrcaSlicer 2.5.4 open **File > Plugins**, click the arrow next to
    **Browse plugins**, choose **Install local plugin**, and select the wheel.
-   OrcaSlicer lists it as `cc2-lan-orca-plugin`; keep it activated with its
-   **CC2 LAN** capability enabled, then open the **CC2 LAN** tab.
+   OrcaSlicer lists it as `ElegooCentauriCarbon2withCanvasLAN`; keep it
+   activated with its **Elegoo Centauri Carbon 2 with Canvas LAN** capability
+   enabled, then open the **Elegoo Centauri Carbon 2 with Canvas LAN** tab.
 3. Activation installs the plugin's one dependency, `paho-mqtt==2.1.0`, into
    OrcaSlicer's shared plugin package folder using the bundled `uv` and a
    package index, not when the wheel is installed. The first activation
    therefore needs access to that index (or a mirror configured for
    OrcaSlicer, or a copy of the `paho` package placed in that folder); later
    activations work offline. Printer communication never uses a cloud service.
-4. On the CC2 touchscreen, enable **Settings > LAN Only**. LAN and Elegoo
+4. On the printer's touchscreen, enable **Settings > LAN Only**. LAN and Elegoo
    Cloud modes are mutually exclusive; the plugin never falls back to WAN.
-   In OrcaSlicer, open **CC2 LAN**, enter the printer's private IPv4 address
-   and LAN access code, and select **Connect**.
+   In OrcaSlicer, open the **Elegoo Centauri Carbon 2 with Canvas LAN** tab,
+   enter the printer's private IPv4 address and LAN access code, and select
+   **Connect**.
 5. OrcaSlicer asks before a plugin runs background threads or uses the
    network. Allow the prompts that name this plugin: background threads, your
    **printer's IP address**, and the local loopback address `127.0.0.1` that
@@ -73,7 +80,7 @@ for project milestones and [LICENSE](LICENSE) for the Unlicense.
    tab, then **Save photo** if you want to keep it. Time-lapse recording and
    generation happen on the printer, not in the plugin.
 
-The CC2's LAN protocol uses unencrypted HTTP (port 80) and MQTT (port 1883).
+The printer's LAN protocol uses unencrypted HTTP (port 80) and MQTT (port 1883).
 The MJPEG camera uses unauthenticated HTTP (port 8080). The access code is
 sent in clear, and for the system-information and download requests also in
 the URL query, as Elegoo's own software does. Use a trusted LAN. The plugin
@@ -94,18 +101,25 @@ number, use a proxy, follow redirects, or send discovery broadcasts.
 - **Status.** Besides the job, temperatures, fans and Canvas, the tab shows
   the printer's raw state and sub-state codes, the filament sensor, and any
   fault codes the printer reports (for example filament runout). Fan speeds
-  are shown as whole percent; the printer reports them on a 0 to 255 scale,
-  which has been measured on the Chamber fan only.
+  are shown as whole percent of the 0 to 255 scale the printer reports: the
+  Part, Auxiliary and Chamber fans each showed 50% when set to 50%, and the
+  Controller fan idles at 100%. Positions are shown to at most two decimals.
+- **Notices.** The result of a command, and the reason a command was refused,
+  appear in a bar at the top of the tab that stays in view while you scroll.
 - **Light and jogging.** The light buttons and **Jog** send their command at
   once, with no dialog. A jog needs an idle printer with the axis homed, and
-  its step is -5, -1, 1 or 5 mm on X, Y or Z. A negative Z step moves the bed
-  up, toward the nozzle, and a positive one moves it down. A negative Z step
-  is refused when it would take Z below 5 mm, whatever its size, and when the
-  printer reports no Z (Z 0 is believed to be the nozzle contact, which is
-  unverified). The check uses the Z the printer reports together with the Z
-  steps the plugin has just sent, because the reported Z lags the motion.
-  Positive Z steps and X and Y steps are not checked. Still make sure the
-  nozzle and plate are clear before jogging.
+  its step is -5mm, -1mm, 1mm or 5mm on X, Y or Z. A negative Z step moves the
+  bed up, toward the nozzle, and a positive one moves it down; a +5mm step on
+  X moves the head right and one on Y toward the back, seen from the front. A
+  negative Z step is refused when it would take Z below 5mm, whatever its
+  size, and when the printer reports no Z. The check uses the Z the printer
+  reports together with the Z steps the plugin has just sent, because the
+  reported Z lags the motion. Positive Z steps and X and Y steps are not
+  checked. Right after **Home** with all axes the printer reported Z 5.33mm,
+  so every negative Z step is refused until a positive step has raised Z. On
+  the tested printer the nozzle looked at least 5mm above the plate at Z
+  5.33mm (judged by eye, not measured); that Z 0 is the nozzle contact is not
+  confirmed. Still make sure the nozzle and plate are clear before jogging.
 - **Material metadata.** The editor offers Elegoo's own filament list and
   derives the type, code and temperature range from your choice, as Elegoo's
   web panel does.
@@ -114,11 +128,11 @@ number, use a proxy, follow redirects, or send discovery broadcasts.
 
 ## Send and start a print
 
-1. Export a sliced `.gcode` or `.gcode.3mf` from OrcaSlicer. In **CC2 LAN**,
-   choose it under **Upload, files, and printing** and select **Upload without
-   starting**. OrcaSlicer asks you to confirm the upload (file name and size).
-   The printer receives a unique file name so this does not intentionally
-   overwrite an existing job.
+1. Export a sliced `.gcode` or `.gcode.3mf` from OrcaSlicer. In the
+   **Elegoo Centauri Carbon 2 with Canvas LAN** tab, choose it under **Upload,
+   files, and printing** and select **Upload without starting**. OrcaSlicer
+   asks you to confirm the upload (file name and size). The printer receives a
+   unique file name so this does not intentionally overwrite an existing job.
 2. Select **Inspect uploaded file**, or inspect an existing file in printer
    or USB storage; USB folders open from the list, 20 entries per page. The
    printer must report the file's tool IDs.
@@ -138,7 +152,7 @@ requests are allowed then, but a new start waits until it is idle.
 
 Printer files are staged in OrcaSlicer's plugin storage while transferring.
 Temporary files are closed and removed when no longer needed. Uploads are
-limited to 512 MiB and in-tab downloads to 128 MiB, and a transfer that
+limited to 512MiB and in-tab downloads to 128MiB, and a transfer that
 stalls or runs too slowly is stopped. A canceled or unacknowledged transfer
 can leave a partial file on the printer. The printer does not send the file
 it is printing, and a download of a file that no longer exists waits until
@@ -172,15 +186,15 @@ plugin's workflows.
   allows only its own script and blocks every network request. It renders in
   OrcaSlicer 2.5.4 on Windows (WebView2), so the host's injected scripts are
   exempt there. If the tab stays blank on another platform, set the
-  environment variable `CC2_LAN_DISABLE_CSP=1` before starting OrcaSlicer and
+  environment variable `CENTAURI_CANVAS_DISABLE_CSP=1` before starting OrcaSlicer and
   report what happens.
 - **Activation fails to install `paho-mqtt`**: see install step 3.
 
 ## Develop in PyCharm 2026.3.1
 
 Open the repository folder in PyCharm and select
-`.venv\Scripts\python.exe` as the project interpreter. The shared
-**CC2 LAN tests** run configuration uses the selected interpreter.
+`.venv\Scripts\python.exe` as the project interpreter. The shared run
+configuration in `.run` uses the selected interpreter.
 
 Python 3.14 is the local development default; PyCharm also supports 3.15.
 [OrcaSlicer 2.5.4 embeds Python 3.12.13](https://github.com/OrcaSlicer/OrcaSlicer/blob/v2.5.4/CMakeLists.txt),
@@ -194,14 +208,17 @@ from the repository root:
 py -3.14 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e .
 .\.venv\Scripts\python.exe -B -m unittest discover -s tests -v
-.\.venv\Scripts\python.exe -m pip wheel --no-deps --wheel-dir dist .
+.\.venv\Scripts\python.exe scripts\build_wheel.py
 ```
+
+The build script writes the wheel to `dist\` with LF line endings in its
+metadata and checks the result.
 
 The tests use loopback HTTP and MQTT, a loopback fake printer, and a strict
 stub of OrcaSlicer's embedded API that rejects what the real host rejects.
 Run them under Python 3.12 as well (OrcaSlicer's version) with
 `paho-mqtt==2.1.0` installed. Only part of the plugin has been exercised with
-a real CC2 and OrcaSlicer (see the status above); the
+a real Centauri Carbon 2 and OrcaSlicer (see the status above); the
 [physical verification checklist](docs/lan-capabilities.md#physical-verification)
 lists what has been confirmed and what to check first. Features found in
 stock LAN source can still differ by firmware or fitted hardware; a rejected

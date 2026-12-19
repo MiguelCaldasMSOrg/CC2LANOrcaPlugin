@@ -9,7 +9,7 @@ _DECLARED_NETWORK = ["http://127.0.0.1"]
 
 
 @orca.plugin
-class CC2LanPlugin(orca.base):
+class CentauriCanvas(orca.base):
     def register_capabilities(self):
         orca.request_permissions(threading=True, network=_DECLARED_NETWORK)
         orca.register_capability(ConnectionPage)

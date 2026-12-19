@@ -422,7 +422,7 @@ def stop_tabs(*tabs) -> None:
 
 @contextmanager
 def fast_pacing(spacing: float = 0.0, priority: float = 0.0, backoff: float = 0.0):
-    from cc2_lan_orca_plugin import lan
+    from centauri_canvas import lan
 
     with patch.object(lan, "_REQUEST_SPACING", spacing), patch.object(lan, "_PRIORITY_SPACING", priority), \
             patch.object(lan, "_TIMEOUT_BACKOFF", backoff):
@@ -862,7 +862,7 @@ class FakePrinter:
 @contextmanager
 def printer_endpoints(printer: FakePrinter):
     """Point the plugin's HTTP and MQTT ports at a fake printer and let it use loopback addresses."""
-    from cc2_lan_orca_plugin import lan, transfer
+    from centauri_canvas import lan, transfer
 
     with patch.object(lan, "_HTTP_PORT", printer.http_port), patch.object(lan, "_MQTT_PORT", printer.mqtt_port), \
             patch.object(transfer, "_HTTP_PORT", printer.http_port), patch.object(lan, "_PRIVATE_NETWORKS", LOOPBACK):

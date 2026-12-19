@@ -3,9 +3,9 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "cc2-lan-orca-plugin"
-version = "0.4.4"
-description = "LAN-only printing, Canvas, device controls, and media for the Elegoo Centauri Carbon 2 in OrcaSlicer."
+name = "ElegooCentauriCarbon2withCanvasLAN"
+version = "0.5.0"
+description = "Print, control and monitor an Elegoo Centauri Carbon 2 with Canvas over your local network only, never the cloud."
 requires-python = ">=3.12"
 readme = "README.md"
 license = "Unlicense"
@@ -16,4 +16,4 @@ dependencies = ["paho-mqtt==2.1.0"]
 where = ["src"]
 
 [tool.setuptools.package-data]
-cc2_lan_orca_plugin = ["panel.html"]
+centauri_canvas = ["panel.html"]

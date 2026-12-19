@@ -15,7 +15,7 @@ from threading import Event, Thread
 from unittest.mock import patch
 
 import support
-from cc2_lan_orca_plugin import camera, device, jobs, lan, telemetry, transfer
+from centauri_canvas import camera, device, jobs, lan, telemetry, transfer
 
 FIXTURE = json.loads((Path(__file__).parent / "fixtures" / "cc2_fw_02_02_00_03.json").read_text("utf-8"))
 REPLIES = FIXTURE["replies"]

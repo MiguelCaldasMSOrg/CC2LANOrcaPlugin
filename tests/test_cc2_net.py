@@ -11,9 +11,9 @@ from threading import Event, Thread
 from unittest.mock import patch
 
 import support
-from cc2_lan_orca_plugin import lan, net, text, transfer
-from cc2_lan_orca_plugin.errors import Disconnected
-from cc2_lan_orca_plugin.net import IoGuard
+from centauri_canvas import lan, net, text, transfer
+from centauri_canvas.errors import Disconnected
+from centauri_canvas.net import IoGuard
 
 _ADDRESS = "127.0.0.1"
 

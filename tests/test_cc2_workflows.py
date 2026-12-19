@@ -12,7 +12,7 @@ from unittest.mock import Mock, call, patch
 from urllib.parse import parse_qs, urlsplit
 
 import support
-from cc2_lan_orca_plugin import device, jobs, lan, page, slicer, telemetry, transfer
+from centauri_canvas import device, jobs, lan, page, slicer, telemetry, transfer
 
 
 _FILE = "plate.gcode"
@@ -328,10 +328,10 @@ class DeviceControlTests(unittest.TestCase):
 
     def test_jog_and_light_refuse_anything_outside_the_fixed_choices(self):
         for distance in (0, 2, -2, 10, 5.0, True, "5", None):
-            with self.subTest(distance=distance), self.assertRaisesRegex(lan.LanError, "1 mm or 5 mm step"):
+            with self.subTest(distance=distance), self.assertRaisesRegex(lan.LanError, "1mm or 5mm step"):
                 device.make_control("jog", {"axes": "z", "distance": distance})
         for axis in ("e", "xy", "Z", "", None):
-            with self.subTest(axis=axis), self.assertRaisesRegex(lan.LanError, "1 mm or 5 mm step"):
+            with self.subTest(axis=axis), self.assertRaisesRegex(lan.LanError, "1mm or 5mm step"):
                 device.make_control("jog", {"axes": axis, "distance": 1})
         for on in (1, "true", None):
             with self.subTest(on=on), self.assertRaisesRegex(lan.LanError, "light on or off"):
@@ -363,7 +363,7 @@ class DeviceControlTests(unittest.TestCase):
                         lan.Method.MOVE, {"axes": axis, "distance": step},
                     ))
                 else:
-                    with self.assertRaisesRegex(lan.ReplyError, "5 mm floor. No command was sent."):
+                    with self.assertRaisesRegex(lan.ReplyError, "5mm floor. No command was sent."):
                         device.execute_control(session, _jog(axis, step))
                     session.request.assert_called_once_with(lan.Method.STATUS)
 
@@ -374,7 +374,7 @@ class DeviceControlTests(unittest.TestCase):
             device.execute_control(session, _jog("z", -5))
         self.assertEqual(
             str(refused.exception),
-            "Z is 9.99 mm, so a -5 mm step would take it below the 5 mm floor. No command was sent.",
+            "Z is 9.99mm, so a -5mm step would take it below the 5mm floor. No command was sent.",
         )
 
     def test_a_negative_z_step_needs_a_reported_z_but_other_steps_do_not(self):
@@ -400,14 +400,14 @@ class DeviceControlTests(unittest.TestCase):
         self.assertEqual(bed.moves, [("z", -5), ("z", -5)])
         self.assertAlmostEqual(bed.z, 7.33)
         self.assertEqual(refusals, [
-            "Z is 17.33 mm and should reach 7.33 mm once the moves already sent finish, "
-            "so a -5 mm step would take it below the 5 mm floor. No command was sent.",
+            "Z is 17.33mm and should reach 7.33mm once the moves already sent finish, "
+            "so a -5mm step would take it below the 5mm floor. No command was sent.",
         ] * 6)
 
     def test_the_guard_lets_go_once_the_reported_z_has_caught_up(self):
         bed, floor = _LaggingBed(12.0), device.ZFloor()
         device.execute_control(bed, _jog("z", -5), "", floor)
-        with self.assertRaisesRegex(lan.ReplyError, "should reach 7.00 mm"):
+        with self.assertRaisesRegex(lan.ReplyError, "should reach 7.00mm"):
             device.execute_control(bed, _jog("z", -5), "", floor)
         bed.settle()
         device.execute_control(bed, _jog("z", -1), "", floor)
@@ -421,7 +421,7 @@ class DeviceControlTests(unittest.TestCase):
             device.execute_control(bed, _jog("z", -5), "", floor)
         self.assertEqual(
             str(refused.exception),
-            "Z is 7.30 mm, so a -5 mm step would take it below the 5 mm floor. No command was sent.",
+            "Z is 7.30mm, so a -5mm step would take it below the 5mm floor. No command was sent.",
         )
 
     def test_the_guard_forgets_steps_that_never_show_in_the_reported_z(self):
@@ -429,10 +429,10 @@ class DeviceControlTests(unittest.TestCase):
         bed, floor = _LaggingBed(12.0), device.ZFloor()
         with patch.object(device, "monotonic", lambda: clock[0]):
             device.execute_control(bed, _jog("z", -5), "", floor)
-            with self.assertRaisesRegex(lan.ReplyError, "5 mm floor"):
+            with self.assertRaisesRegex(lan.ReplyError, "5mm floor"):
                 device.execute_control(bed, _jog("z", -5), "", floor)
             clock[0] += 29
-            with self.assertRaisesRegex(lan.ReplyError, "5 mm floor"):
+            with self.assertRaisesRegex(lan.ReplyError, "5mm floor"):
                 device.execute_control(bed, _jog("z", -5), "", floor)
             clock[0] += 2
             device.execute_control(bed, _jog("z", -5), "", floor)
@@ -448,7 +448,7 @@ class DeviceControlTests(unittest.TestCase):
         with self.assertRaisesRegex(lan.ReplyError, "did not acknowledge"):
             device.execute_control(session, _jog("z", -5), "", floor)
         session.request.side_effect = [_at_z(12.0), {}]
-        with self.assertRaisesRegex(lan.ReplyError, "should reach 7.00 mm"):
+        with self.assertRaisesRegex(lan.ReplyError, "should reach 7.00mm"):
             device.execute_control(session, _jog("z", -5), "", floor)
 
     def test_bounded_heaters_and_fans_use_the_vendor_lan_shape(self):

@@ -88,7 +88,7 @@
 
 - With the plugin disconnected, the printer's replies were read with a
   separate client and then with the plugin's own client (read-only requests,
-  2.5 s apart, plus one camera connection). Everything the plugin reads
+  2.5s apart, plus one camera connection). Everything the plugin reads
   parsed as expected: attributes, live status (five fans, a chamber
   temperature, the filament sensor as an integer, an empty fault list),
   Canvas (trays that keep their metadata but hold no filament are `Empty`),
@@ -102,22 +102,23 @@
   with the code only in the `X-Token` header is refused with HTTP 401. The
   stream address from `1042` is `http://<printer>:8080/?action=stream`, which
   the plugin accepts; the stream runs at about 20 frames per second and a
-  status request is still answered in about 25 ms while it runs. The details
+  status request is still answered in about 25ms while it runs. The details
   of one file were identical across reads a minute apart, so the check that a
   file has not changed is safe on this firmware.
 - The plugin's MQTT close could be a reset on Windows, losing the DISCONNECT,
   when a reply arrived at the wrong moment (found through a flaky test, not on
   the printer). It now winds the connection down before closing; the printer
-  closes its side within about 15 ms.
+  closes its side within about 15ms.
 - Sanitized copies of the printer's replies (names, ids, times, serial number
   and address replaced) are now test fixtures, and tests run them through the
   whole stack, including the camera's own framing.
 
 ## 2026-12-19: light and jog without a dialog, 0.4.3
 
-- On the user's decision, the light buttons and **Jog** (X, Y or Z by -5, -1,
-  1 or 5 mm) now send their command at once, without OrcaSlicer's confirmation
-  dialog. Every other command that changes the printer still asks first.
+- On the user's decision, the light buttons and **Jog** (X, Y or Z by -5mm,
+  -1mm, 1mm or 5mm) now send their command at once, without OrcaSlicer's
+  confirmation dialog. Every other command that changes the printer still
+  asks first.
   What still applies to these two: the fixed set of actions the tab can
   select, validated parameters, the fresh status read and readiness check
   before sending, the homed-axis check for jogs, one operation at a time, the
@@ -125,11 +126,11 @@
   only against simulators.
 - The Z direction was observed on the printer. In a live plugin session on
   0.4.2 (firmware 02.02.00.03, printer already homed) the user used the
-  plugin's own Jog with 1 mm steps and saw Z -1 move the tray up toward the
+  plugin's own Jog with 1mm steps and saw Z -1 move the tray up toward the
   nozzle and Z +1 move it down, as the vendor panel's convention has it. No Z
-  readings were taken and only 1 mm steps were tried. On that basis the 1 mm
+  readings were taken and only 1mm steps were tried. On that basis the 1mm
   limit on Z jogs and the "direction unverified" label and warning are gone,
-  and the tab says which way Z moves. 5 mm Z steps, the X and Y directions,
+  and the tab says which way Z moves. 5mm Z steps, the X and Y directions,
   homing from the plugin and the no-dialog light and jog have not been
   exercised on the printer.
 - Removed the storage capacity button and request, including the 0.4.2 reading
@@ -137,8 +138,8 @@
   reports 511,647,744 bytes in total, and the same figures for every
   `storage_media` value (`local`, `u-disk` and `sd-card`, no drive inserted);
   that its used figure went from 18,276,352 to 32,940,032 bytes during the day
-  with no change to the file list; and that the touchscreen shows 0.3 GB used
-  of 6.3 GB. No LAN request known to the plugin returns the touchscreen's
+  with no change to the file list; and that the touchscreen shows 0.3GB used
+  of 6.3GB. No LAN request known to the plugin returns the touchscreen's
   figure, so a "used of total" line would mislead. The plugin sends no `1048`
   and shows no capacity; the sanitized reply stays in the test fixtures. A
   file count and size summary is possible future work.
@@ -146,35 +147,35 @@
   with `paho-mqtt==2.1.0`. The built wheel's own page was also run in a real
   browser engine (headless Edge) against a stub of the host: no script errors,
   and the jog and light buttons posted the expected messages, including Z by
-  -5 and 5 mm.
+  -5mm and 5mm.
 
 ## 2026-12-19, later: a Z floor and fan percentages, 0.4.4
 
-- A read-only status check of the printer at 00:45Z found Z at 10.33 mm. It
-  had been 97.33 mm at 00:12Z, with X and Y unchanged. That is a move of
-  -87 mm, possible only with many 5 mm negative Z steps (bed up, toward the
+- A read-only status check of the printer at 00:45Z found Z at 10.33mm. It
+  had been 97.33mm at 00:12Z, with X and Y unchanged. That is a move of
+  -87mm, possible only with many 5mm negative Z steps (bed up, toward the
   nozzle) during the user's two short sessions on 0.4.3, which sends them
   without a dialog. If Z 0 is the nozzle contact (likely, unverified), the bed
-  was left about 10 mm below the nozzle.
+  was left about 10mm below the nozzle.
 - On the user's decision ("Floor at Z 5"), a negative Z step of any size is
-  now refused, still without a dialog, when it would take Z below 5 mm, and
+  now refused, still without a dialog, when it would take Z below 5mm, and
   when the printer reports no Z. Positive Z steps and X and Y steps are not
   checked. A move's acknowledgement only means the printer accepted it, and
   the Z it reports lags the motion, so a run of quick clicks could each pass
   a check made against the reported Z alone and together cross the floor. The
   check therefore also counts the Z steps the plugin has already sent, using
   the lower of that expected Z and the reported Z, until the reported Z comes
-  within 0.5 mm of it or 30 seconds have passed (just over the 25 seconds the
+  within 0.5mm of it or 30 seconds have passed (just over the 25 seconds the
   vendor panel allows a move). A step the printer rejects is not counted; one
   that is not acknowledged is. The refusal names the current Z and the floor.
   The floor has been tested only against simulators, including one whose
   reported Z lags the commanded move.
 - The Fans table now shows whole percent instead of the printer's raw value,
   and the tab no longer receives the raw value. The scale was read from the
-  Chamber fan on the real printer: set to 50 % (the plugin sends 128) it reads
+  Chamber fan on the real printer: set to 50% (the plugin sends 128) it reads
   back 127.0, and the Controller fan idles at 255.0, so the raw scale is 0 to
-  255 and percent is round(raw x 100 / 255). Only the Chamber fan has been
-  measured so far.
+  255 and percent is round(raw x 100 / 255). Only the Chamber fan had been
+  measured at that point.
 - All 232 tests pass on Python 3.14 and on OrcaSlicer's bundled Python 3.12.13
   with `paho-mqtt==2.1.0`. Each new rule was also broken on purpose in memory
   (a floor that never refuses, one that always refuses, no memory of the steps
@@ -184,6 +185,104 @@
   a fan conversion that returns the raw value, truncates or keeps the raw
   value) and the tests failed each time. The built wheel's own page was run in
   a real browser engine (headless Edge) against a stub of the host: the Fans
-  table showed 50 %, 50 %, 100 %, a dash and 0 % for raw 127, 128, 255, no
+  table showed 50%, 50%, 100%, a dash and 0% for raw 127, 128, 255, no
   speed and 0, no raw value or tooltip appeared, the Jog note and a refusal
   notice showed as sent, and there were no script errors.
+
+## 2026-12-19, even later: Round 5 on the real printer, a new name, 0.5.0
+
+- Round 5, done by the user (not by an agent) on a real printer (firmware
+  02.02.00.03) with the 0.4.4 tab on 2026-12-19:
+  - The light on and off buttons send without a dialog and work.
+  - Jog Z +1mm, -1mm, +5mm and -5mm moved the bed as the tab says (negative
+    up toward the nozzle, positive down); the reported Z went 62.33mm to
+    63.33mm, 63.33mm to 62.33mm, 62.33mm to 67.33mm and 67.33mm to 62.33mm.
+  - Jog X +5mm moved the head right and Y +5mm toward the back, seen from the
+    front; the reported X and Y changed by the size and sign of each step for
+    +1mm, -1mm, +5mm and -5mm on both axes.
+  - Home with all axes asked for OrcaSlicer's confirmation and finished
+    normally in about 20s. Right after it the tab reported X 52.5mm, Y 264mm
+    and Z 5.33mm. With the 5mm floor, every negative Z step is refused until a
+    positive step has raised Z.
+  - Z floor: from Z 17.33mm three quick -5mm clicks gave two accepted and the
+    third refused, with Z settling at 7.33mm within about 3s. Repeated -1mm
+    presses stopped at Z 5.33mm, and every press that would have gone below
+    5mm was refused without moving the bed (known from the Z reading and the
+    bed; the user did not see the refusal text).
+  - Fans table: with the Part, Auxiliary and Chamber fans each set to 50%
+    (each asked for confirmation) it showed Part 50%, Auxiliary 50% and
+    Chamber 50%, with Controller at 100% at idle; each went back to 0.
+  - The nozzle set to 100°C and the bed to 40°C each asked for confirmation,
+    reached the value and went back to 0.
+  - Clearance: at Z 5.33mm the nozzle looked at least 5mm above the plate (by
+    eye, not measured), and nothing touched or scraped. That Z 0 is the nozzle
+    contact is not confirmed.
+  - Still unconfirmed: the wording of the refusal and acknowledgement notices,
+    anything below Z 5mm, Canvas operations, calibrations, USB storage,
+    uploads, printing and time-lapses, speed, and pause, resume and stop. The
+    user did not see the refusal text because the notice sat under the Pause,
+    Resume and Stop buttons at the top of the page while the Jog form was
+    scrolled into view in a window smaller than the screen.
+- The notice (the result of a command, or the reason it was refused) now sits
+  in a bar at the top of the tab that stays in view while the page scrolls. It
+  keeps its role as a status region, reserves its height so nothing moves when
+  a message arrives, is hidden while empty, and also shows while the printer
+  is disconnected (it used to sit in the part of the page that is hidden
+  then). With no dialog for the light and jog it is the only feedback besides
+  the readings. A browser check at about 900 by 600 pixels (headless Edge,
+  stubbed host) confirmed that the bar stays inside the viewport and clear of
+  the Jog button at the default scroll position and with the Jog form scrolled
+  into view.
+- Renamed what the user sees. The project name is
+  `ElegooCentauriCarbon2withCanvasLAN` (shown verbatim in File > Plugins; the
+  wheel is `elegoocentauricarbon2withcanvaslan-0.5.0-py3-none-any.whl`), the
+  tab and dialog title is `Elegoo Centauri Carbon 2 with Canvas LAN` (one
+  constant), and the summary describes printing, controlling and monitoring
+  over the local network only. The import package is now `centauri_canvas`
+  (it was `cc2_lan_orca_plugin`), the package class is `CentauriCanvas`, and
+  the variable that switches the page policy off is
+  `CENTAURI_CANVAS_DISABLE_CSP`. OrcaSlicer identifies a plugin by its wheel
+  file name, so this is a different plugin from 0.4.4: the old one,
+  `cc2-lan-orca-plugin`, is deleted in File > Plugins before the new wheel is
+  installed.
+- Path length, measured on the real install on the author's machine after the
+  first activation of 0.5.0 (by the hardware verification session):
+  - OrcaSlicer names the folder under `__whl_extracted__` after the import
+    package, so a wheel is extracted to
+    `...\<wheel file name>\__whl_extracted__\<package>\<package>\` and the
+    bytecode cache under `python\pycache` mirrors that path.
+  - The longest installed file path is 216 characters.
+  - The bytecode cache holds 11 of the 13 `.pyc` files. The two missing ones,
+    `materials` and `telemetry`, are exactly the modules whose cache path is
+    246 characters, the longest of the 13.
+  - CPython writes each `.pyc` through a temporary name (the final path plus
+    a dot and an id, about 14 characters), so the working limit on this
+    machine is about 245 characters, not 259 (what the 260-character Windows
+    path limit leaves).
+  - The plugin is unaffected: CPython skips a failed bytecode write and
+    compiles the module again at each load, and nothing is logged.
+  - Each extra character in the Windows user name costs 2 characters (the
+    data folder is in the cache path twice), so a user name one character
+    longer would also lose `__init__` and `transfer`.
+- `scripts/build_wheel.py` now builds the wheel. setuptools writes METADATA
+  with CRLF on Windows and OrcaSlicer keeps the `\r` in the plugin's name and
+  version. The script builds in a clean tree, rewrites METADATA (and any other
+  dist-info text file with a CR) with LF, updates RECORD, keeps the entry order
+  and verifies the result; METADATA had 239 CR bytes before and has 0 after.
+- Units follow one rule: a unit symbol directly after its number with no space
+  (3mm, 50%, 100°C, 20s, 105.9MiB, 21fps); spelled-out words keep their space
+  (3 seconds, 24 files, 100 degrees Celsius). It is applied to the tab, every
+  notice and dialog, README, SECURITY.md, the capability notes and this file (a
+  literal quote of an old string is left as it was), recorded in AGENTS.md and
+  enforced by a test on the shipped files. Positions are shown to at most two
+  decimals (Z 5.33mm, not 5.331297); the floor still uses the exact reported
+  values.
+- All 238 tests pass on Python 3.14 and on OrcaSlicer's bundled Python 3.12.13
+  with `paho-mqtt==2.1.0`. The new rules were also broken on purpose in memory
+  (a spaced unit in the page, the README and the source, the old title, an old
+  name in the README, a carriage return left in METADATA or not reported, a
+  notice that is not sticky or sits under the buttons) and a test failed each
+  time. The built wheel was extracted and imported as `centauri_canvas` under
+  3.12, and its own page passed the browser check (27 checks in a window of
+  876 by 508 pixels) while the same check failed on pages whose notice is not
+  kept in view.

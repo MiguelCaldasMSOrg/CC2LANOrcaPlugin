@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>CC2 LAN</title>
+  <title>Elegoo Centauri Carbon 2 with Canvas LAN</title>
   <style>
     body { max-width: 62rem; margin: 1.25rem auto; padding: 0 1rem; }
     form, .controls { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; }
@@ -22,10 +22,18 @@
     .warning { border-inline-start: .3rem solid currentColor; padding-inline-start: .6rem; font-weight: 600; }
     button + button { margin-inline-start: .2rem; }
     #recording { max-width: min(100%, 40rem); }
+    html { scroll-padding-top: 6rem; }
+    #notice {
+      position: sticky; top: 0; z-index: 10; box-sizing: border-box; min-height: 3.4em; max-height: 5.5rem;
+      overflow-y: auto; margin: 0 0 .75rem; padding: .5rem .75rem; font-weight: 600;
+      border-bottom: 1px solid var(--orca-border); background: var(--orca-bg, Canvas); color: var(--orca-fg, CanvasText);
+    }
+    #notice:empty { visibility: hidden; }
   </style>
 </head>
 <body>
-<h2>Centauri Carbon 2 LAN</h2>
+<p id="notice" role="status"></p>
+<h2>Elegoo Centauri Carbon 2 with Canvas LAN</h2>
 <p class="secondary">Enable LAN Only on the printer. This plugin uses the local network and never falls back to WAN.</p>
 <details>
   <summary>Set up OrcaSlicer's Device web controls</summary>
@@ -55,7 +63,6 @@
     <button type="button" data-action="refill-on" disabled>Enable auto-refill</button>
     <button type="button" data-action="refill-off" disabled>Disable auto-refill</button>
   </div>
-  <p id="notice" role="status"></p>
   <div class="tables">
     <section>
       <h3>Temperatures</h3>
@@ -106,10 +113,10 @@
     </form>
     <form data-form="jog">
       <label>Jog axis <select name="axes"><option value="z">Z</option><option value="x">X</option><option value="y">Y</option></select></label>
-      <label>Step (mm) <select name="distance"><option>-5</option><option>-1</option><option selected>1</option><option>5</option></select></label>
+      <label>Step <select name="distance"><option value="-5">-5mm</option><option value="-1">-1mm</option><option value="1" selected>1mm</option><option value="5">5mm</option></select></label>
       <button>Jog</button>
     </form>
-    <p class="secondary">A negative Z step moves the bed up, toward the nozzle; a positive Z step moves it down. A negative Z step is refused when it would take Z below 5 mm.</p>
+    <p class="secondary">A negative Z step moves the bed up, toward the nozzle; a positive Z step moves it down. A negative Z step is refused when it would take Z below 5mm.</p>
     <div class="controls">
       <button data-operation="level">Bed leveling</button>
       <button data-operation="vibration">Vibration calibration</button>
@@ -225,6 +232,7 @@
 const ui = id => document.getElementById(id);
 const controls = [...document.querySelectorAll("button[data-action]")];
 const value = (number, unit = "") => number == null ? "\u2014" : `${number}${unit}`;
+const roundedPosition = number => number == null ? null : Math.round(number * 100) / 100;
 const settings = {on: "On", off: "Off", unknown: "Unknown"};
 let cameraPhase = "stopped";
 let cameraFrame = 0;
@@ -324,7 +332,7 @@ function renderCanvas(canvas, error, disabled) {
         unit.id, tray.id, tray.state, tray.material || value(null),
         [tray.brand, tray.name || tray.code].filter(Boolean).join(" ") || value(null),
         tray.color || value(null),
-        tray.min_temp != null && tray.max_temp != null ? `${tray.min_temp}\u2013${tray.max_temp} \u00b0C` : value(null), actions,
+        tray.min_temp != null && tray.max_temp != null ? `${tray.min_temp}\u2013${tray.max_temp}\u00b0C` : value(null), actions,
         ];
     })), "No connected trays reported", 8);
 }
@@ -346,7 +354,7 @@ function selectSlots(snapshot) {
 function showDerived() {
     const choice = ui("material-name").selectedOptions[0];
     ui("material-derived").textContent = choice?.value
-        ? `${choice.dataset.type} \u00b7 Elegoo code ${choice.dataset.code} \u00b7 nozzle ${choice.dataset.min}\u2013${choice.dataset.max} \u00b0C` : "";
+        ? `${choice.dataset.type} \u00b7 Elegoo code ${choice.dataset.code} \u00b7 nozzle ${choice.dataset.min}\u2013${choice.dataset.max}\u00b0C` : "";
 }
 
 function showMaterial() {
@@ -402,7 +410,7 @@ function renderFiles(state, disabled) {
     ui("file-detail").hidden = !detail;
     if (detail) {
         ui("filename").textContent = detail.name;
-        ui("file-info").textContent = `${value(detail.size, " bytes")} \u00b7 ${value(detail.layers, " layers")} \u00b7 ${value(detail.seconds, " s")}`;
+        ui("file-info").textContent = `${value(detail.size, " bytes")} \u00b7 ${value(detail.layers, " layers")} \u00b7 ${value(detail.seconds, "s")}`;
     }
     const key = JSON.stringify([detail, trays.map(tray => [tray.canvas, tray.id, tray.material, tray.color])]);
     if (key !== mappingKey) {
@@ -606,13 +614,13 @@ orca.onMessage(state => {
     ui("machine").textContent = state.stale ? `${snapshot.state} (not updating)` : snapshot.state;
     const job = snapshot.job;
     ui("job").textContent = job.filename
-        ? `${job.filename} \u00b7 ${value(job.progress, "%")} \u00b7 Layer ${value(job.layer)}/${value(job.total_layers)} \u00b7 ${value(job.remaining_seconds, " s")} remaining`
+        ? `${job.filename} \u00b7 ${value(job.progress, "%")} \u00b7 Layer ${value(job.layer)}/${value(job.total_layers)} \u00b7 ${value(job.remaining_seconds, "s")} remaining`
         : "No current print file reported";
     populate("temperatures", Object.entries(snapshot.temperatures).map(([label, sensor]) =>
-        [label, value(sensor.current, " \u00b0C"), value(sensor.target, " \u00b0C")]), "No temperature data", 3);
+        [label, value(sensor.current, "\u00b0C"), value(sensor.target, "\u00b0C")]), "No temperature data", 3);
     populate("fans", Object.entries(snapshot.fans).map(([label, fan]) =>
-        [label, value(fan.percent, " %"), value(fan.rpm)]), "No fan data", 3);
-    const position = ["x", "y", "z"].map(axis => `${axis.toUpperCase()} ${value(snapshot.position[axis], " mm")}`);
+        [label, value(fan.percent, "%"), value(fan.rpm)]), "No fan data", 3);
+    const position = ["x", "y", "z"].map(axis => `${axis.toUpperCase()} ${value(roundedPosition(snapshot.position[axis]), "mm")}`);
     const sensor = snapshot.filament_detected === true ? "filament present" : snapshot.filament_detected === false ? "no filament" : "\u2014";
     ui("hardware").textContent = `${position.join(" \u00b7 ")} \u00b7 Light: ${value(snapshot.light)} \u00b7 Speed mode: ${value(snapshot.speed_mode)} (as reported)`
         + ` \u00b7 Filament sensor: ${sensor} \u00b7 State ${value(snapshot.state_code)}/${value(snapshot.substate_code)}`;

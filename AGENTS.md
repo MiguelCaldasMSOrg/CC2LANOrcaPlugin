@@ -3,12 +3,23 @@
 - **Run the tests** from the repository root with
   `.\.venv\Scripts\python.exe -B -m unittest discover -s tests`. This is also
   the shared PyCharm run configuration "CC2 LAN tests". Every test module
-  imports `support` before `cc2_lan_orca_plugin`; keep that order, because
+  imports `support` before `centauri_canvas`; keep that order, because
   `support` installs a strict stand-in for OrcaSlicer's `orca` module that
   fails a test when a dialog, a network call or temporary-file work happens
   inside the script-message handler.
-- **Build the wheel** with
-  `.\.venv\Scripts\python.exe -m pip wheel --no-deps --wheel-dir dist .`.
+- **Build the wheel** with `.\.venv\Scripts\python.exe scripts\build_wheel.py`.
+  It runs `pip wheel` into a clean tree, rewrites the dist-info text files
+  with LF (OrcaSlicer keeps a carriage return in the plugin's name and
+  version otherwise), updates RECORD, and verifies the wheel before it prints
+  its path, size and SHA-256. Do not build with a bare `pip wheel`.
+- **Names.** The import package is `centauri_canvas`. What the user sees (the
+  project name in File > Plugins, the tab title and the dialog title, which
+  is `TITLE` in `page.py`) contains no "orca", "plugin" or "cc2-lan".
+- **Units.** Everything shown (the tab, dialogs and notices, README and docs)
+  writes a unit symbol directly after its number with no space: 3mm, 50%,
+  100°C, 62.33mm, 20s, 105.9MiB, 21fps. Spelled-out words keep their space:
+  3 seconds, 24 files, 100 degrees Celsius. A test fails on a spaced unit in
+  the shipped files.
 - **Keep Python 3.12 compatibility.** OrcaSlicer 2.5.4 embeds Python 3.12.13,
   although the local `.venv` is Python 3.14. Run the tests under 3.12 as well,
   with `paho-mqtt==2.1.0` installed.
