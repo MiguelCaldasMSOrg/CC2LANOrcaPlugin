@@ -1,0 +1,7 @@
+cc2-dashboard.html text eol=lf
+*.js text eol=lf
+*.mjs text eol=lf
+*.css text eol=lf
+*.json text eol=lf
+*.md text eol=lf
+*.jpg binary

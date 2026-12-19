@@ -33,6 +33,16 @@ not rewrite project colors, create presets, or replace OrcaSlicer's native
 **Print** button. See the [LAN capability matrix](docs/lan-capabilities.md)
 for supported operations, source evidence, and firmware boundaries.
 
+The folder [`tools/cc2-dashboard/`](tools/cc2-dashboard/README.md) holds a
+separate dashboard: one HTML file that talks MQTT over WebSocket to the
+printer from a local file, with no server and nothing to install. It shows the
+printer's state and the camera and, behind an **Unlock** button and a
+confirmation for every command, can switch the chamber light, set fan speeds,
+heater targets and the print speed, and pause, resume or stop a print. The
+light, the fans and the heater targets have been used on a real printer while
+it was idle; print speed, pause, resume and stop have not been used on one
+yet.
+
 This README describes current behavior and usage. See [HISTORY.md](HISTORY.md)
 for project milestones and [LICENSE](LICENSE) for the Unlicense.
 

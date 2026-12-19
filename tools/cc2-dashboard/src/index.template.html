@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+%%CSP%%
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>CC2 dashboard</title>
+<style>%%STYLE%%</style>
+</head>
+<body>
+<a class="skip" href="#dashboard">Skip to the dashboard</a>
+
+<header class="bar">
+  <div class="brand">
+    <h1 id="title">CC2 dashboard</h1>
+    <p id="subtitle" class="muted small">Monitor an Elegoo Centauri Carbon 2 on your local network, with locked controls</p>
+  </div>
+  <div class="status-cluster">
+    <span id="chip" class="chip" data-health="idle">Not connected</span>
+    <span id="age" class="muted"></span>
+  </div>
+  <div class="actions">
+    <button type="button" id="btn-theme">Theme: Auto</button>
+    <button type="button" id="btn-reconnect" hidden>Reconnect</button>
+    <button type="button" id="btn-disconnect" hidden>Disconnect</button>
+  </div>
+</header>
+
+<div id="banner" role="status" hidden></div>
+
+<section id="connect" aria-labelledby="connect-h">
+  <h2 id="connect-h">Connect to your printer</h2>
+  <form id="connect-form" autocomplete="off" novalidate>
+    <label for="in-address">Printer IP address
+      <input id="in-address" type="text" inputmode="decimal" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="192.168.x.x">
+      <span class="hint">A private address on your own network (10.x.x.x, 172.16-31.x.x or 192.168.x.x), without a port.</span>
+    </label>
+    <label for="in-code">LAN access code
+      <input id="in-code" type="password" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <span class="hint">From the printer's LAN Only settings. Kept in memory only.</span>
+    </label>
+    <label for="in-serial">Serial number (optional)
+      <input id="in-serial" type="password" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <span class="hint">Leave empty to try to find it automatically. It is never shown or stored.</span>
+    </label>
+    <button type="submit" id="btn-connect" class="primary">Connect</button>
+    <p id="form-error" role="alert"></p>
+  </form>
+  <p class="note">Open this file from your computer (not from a website). It shows what the printer reports. The controls (light, fans, heaters, print speed, pause, resume and stop) stay locked until you unlock them, and each command asks you to confirm it first. Nothing you type is saved.</p>
+</section>
+
+<main id="dashboard" data-fresh="true" hidden>
+  <section class="card wide" id="card-print" aria-labelledby="h-print">
+    <h2 id="h-print">Print</h2>
+    <div class="live" id="print-live" data-kind="offline">
+      <div class="state-line"><span class="dot" aria-hidden="true"></span><span id="state-label" class="state-label">Waiting for the printer</span></div>
+      <div id="job" hidden>
+        <div class="progress-line">
+          <span id="progress-value" class="big">&mdash;</span>
+          <span class="track" role="progressbar" aria-label="Print progress" aria-valuemin="0" aria-valuemax="100" id="progress-track"><span class="fill" id="progress-fill"></span></span>
+        </div>
+        <p id="job-file" class="file-name"></p>
+        <div class="metrics">
+          <div class="metric"><span class="k">Layer</span><span class="v" id="m-layer">&mdash;</span></div>
+          <div class="metric"><span class="k">Elapsed</span><span class="v" id="m-elapsed">&mdash;</span></div>
+          <div class="metric"><span class="k">Remaining</span><span class="v" id="m-remaining">&mdash;</span></div>
+          <div class="metric"><span class="k">Finishes about</span><span class="v" id="m-finish">&mdash;</span></div>
+          <div class="metric"><span class="k">File created</span><span class="v" id="m-created">&mdash;</span></div>
+          <div class="metric"><span class="k">Estimated total</span><span class="v" id="m-total">&mdash;</span></div>
+        </div>
+      </div>
+      <p id="idle-note" class="muted" hidden>No print in progress.</p>
+    </div>
+    <ul id="faults" class="faults" role="alert"></ul>
+  </section>
+
+  <section class="card" id="card-temps" aria-labelledby="h-temps">
+    <h2 id="h-temps">Temperatures</h2>
+    <div class="rows live" id="temps"></div>
+  </section>
+
+  <section class="card" id="card-fans" aria-labelledby="h-fans">
+    <h2 id="h-fans">Fans, light and speed</h2>
+    <div class="rows live" id="fans"></div>
+  </section>
+
+  <section class="card wide" id="card-controls" aria-labelledby="h-controls">
+    <h2 id="h-controls">Controls</h2>
+    <div id="controls-locked">
+      <p>These controls send commands that change the printer: the chamber light, the fans, the heater targets, the print speed, and pausing, resuming or stopping a print. Keep the build plate clear and the printer's own touchscreen within reach. Every command asks you to confirm it first.</p>
+      <p id="lock-note" class="muted small"></p>
+      <div class="actions"><button type="button" id="btn-unlock" class="primary">Unlock controls</button></div>
+    </div>
+    <div id="controls-open" hidden>
+      <div class="actions ctl-head">
+        <button type="button" id="btn-lock">Lock controls</button>
+        <span id="lock-timer" class="muted small"></span>
+      </div>
+      <div id="ctl-groups" class="ctl-groups"></div>
+    </div>
+    <p id="control-result" class="ctl-result" role="status" data-kind="" hidden></p>
+  </section>
+
+  <section class="card wide" id="card-canvas" aria-labelledby="h-canvas">
+    <h2 id="h-canvas">Canvas and filament</h2>
+    <div class="live" id="canvas"></div>
+    <div class="rows live" id="spool"></div>
+  </section>
+
+  <section class="card wide" id="card-camera" aria-labelledby="h-camera">
+    <h2 id="h-camera">Camera</h2>
+    <div class="actions">
+      <button type="button" id="btn-camera">Start camera</button>
+      <a id="camera-link" class="small" href="#" target="_blank" rel="noopener noreferrer" hidden>Open the camera in a new tab</a>
+    </div>
+    <p id="camera-note" class="muted small">The camera loads only while it is on.</p>
+    <div id="camera-view" class="camera-view" hidden></div>
+  </section>
+
+  <section class="card" id="card-files" aria-labelledby="h-files">
+    <h2 id="h-files">Files on the printer</h2>
+    <div class="rows live"><div class="row"><span class="name">File list</span><span class="val" id="files-total">&mdash;</span></div><p class="muted small">The total of the file list below. It is not the storage capacity or the free space.</p></div>
+    <ul class="list live" id="files"></ul>
+    <p id="files-note" class="muted small"></p>
+    <div class="actions"><button type="button" id="btn-files-more" hidden>Load more</button><button type="button" id="btn-files-refresh">Refresh</button></div>
+  </section>
+
+  <section class="card" id="card-history" aria-labelledby="h-history">
+    <h2 id="h-history">Print history</h2>
+    <ul class="list live" id="history"></ul>
+    <p id="history-note" class="muted small"></p>
+    <div class="actions"><button type="button" id="btn-history-refresh">Refresh</button></div>
+  </section>
+
+  <section class="card wide" id="card-details" aria-labelledby="h-details">
+    <h2 id="h-details">Details</h2>
+    <details>
+      <summary>Printer details</summary>
+      <dl class="kv live" id="details"></dl>
+    </details>
+    <details>
+      <summary>Connection log</summary>
+      <div class="log" id="log" aria-live="off"></div>
+    </details>
+  </section>
+</main>
+
+<footer>
+  <p>Values come straight from the printer over your local network and are not saved anywhere. Times from the printer are shown in UTC. Version %%VERSION%%.</p>
+</footer>
+<div id="live" class="sr-only" aria-live="polite"></div>
+
+<dialog id="confirm" aria-labelledby="confirm-title">
+  <h2 id="confirm-title"></h2>
+  <ul id="confirm-lines" class="confirm-lines"></ul>
+  <p id="confirm-warning" class="confirm-warning" hidden></p>
+  <p id="confirm-hardware" class="muted small"></p>
+  <p id="confirm-request" class="mono small"></p>
+  <div id="confirm-typed" hidden>
+    <label for="in-typed">Type <strong id="confirm-word"></strong> to confirm
+      <input id="in-typed" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false">
+    </label>
+  </div>
+  <p id="confirm-state" class="muted small" role="status"></p>
+  <div class="actions">
+    <button type="button" id="btn-confirm-cancel" autofocus>Cancel</button>
+    <button type="button" id="btn-confirm-send" class="primary">Send command</button>
+  </div>
+</dialog>
+
+<script>%%SCRIPT%%</script>
+</body>
+</html>

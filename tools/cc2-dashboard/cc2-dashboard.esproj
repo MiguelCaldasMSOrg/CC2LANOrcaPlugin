@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.VisualStudio.JavaScript.Sdk/1.0.6537497">
+  <PropertyGroup>
+    <ProjectGuid>{8F0D3B9E-5C41-4B6A-9E57-2D1A7C3F4B10}</ProjectGuid>
+    <!-- No dependencies, so there is nothing to install; the build writes cc2-dashboard.html next to this file. -->
+    <ShouldRunNpmInstall>false</ShouldRunNpmInstall>
+    <ShouldRunBuildScript>true</ShouldRunBuildScript>
+    <BuildCommand>npm run build</BuildCommand>
+    <ProductionBuildCommand>npm run build</ProductionBuildCommand>
+    <TestCommand>npm test</TestCommand>
+    <StartupCommand>cmd /c start "" "$(MSBuildProjectDirectory)\cc2-dashboard.html"</StartupCommand>
+    <BuildOutputFolder>$(MSBuildProjectDirectory)\obj\publish\</BuildOutputFolder>
+    <DisableFastUpToDateCheck>true</DisableFastUpToDateCheck>
+  </PropertyGroup>
+</Project>

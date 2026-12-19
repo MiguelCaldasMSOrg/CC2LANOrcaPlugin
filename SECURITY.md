@@ -55,6 +55,9 @@ Only mode. It never uses a cloud service and never falls back to WAN.
 - OrcaSlicer's permission model is an audit policy, not a sandbox, and
   OrcaSlicer's plugin package folder is shared by every plugin. A malicious
   plugin or package in that folder is outside what this plugin can defend.
+- The browser dashboard in `tools/cc2-dashboard/` follows the same trust model
+  and adds the printer's cleartext WebSocket port 9001; its README lists what
+  it sends.
 
 ## Known limits
 

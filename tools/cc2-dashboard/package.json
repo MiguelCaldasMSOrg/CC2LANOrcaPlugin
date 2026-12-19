@@ -1,0 +1,18 @@
+{
+  "name": "cc2-dashboard",
+  "version": "0.2.0",
+  "private": true,
+  "description": "A LAN dashboard for the Elegoo Centauri Carbon 2, with locked controls, built into one HTML file",
+  "type": "module",
+  "license": "Unlicense",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "check": "node scripts/check.mjs",
+    "test": "node --test \"test/**/*.test.mjs\""
+  },
+  "dependencies": {},
+  "devDependencies": {}
+}

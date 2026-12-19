@@ -1,0 +1,4247 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-YW17moMREGhiU0BI8pe3lbd6M9qAuZqR8jr1vFdSNqk='; style-src 'sha256-8vIs2b6+6EFWwFmQB3aZuMBsp+WssmwzGePFAbzMHRU='; connect-src ws://*:9001; img-src http://*:8080; frame-src http://*:8080; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>CC2 dashboard</title>
+<style>
+/* Layout and theme. No external fonts or images; colours come from custom properties so that the
+   automatic, light and dark themes share one set of rules. */
+:root {
+  color-scheme: light dark;
+  --bg: #eef1f5;
+  --panel: #ffffff;
+  --panel-2: #f6f8fb;
+  --text: #121820;
+  --muted: #566170;
+  --line: #d5dbe3;
+  --accent: #0b5fd6;
+  --accent-text: #ffffff;
+  --ok: #0f7b4f;
+  --warn: #8a5300;
+  --bad: #b3261e;
+  --info: #0b5fd6;
+  --ok-bg: #dff3e9;
+  --warn-bg: #fdeccc;
+  --bad-bg: #fbe0de;
+  --info-bg: #dce8fb;
+  --shadow: 0 1px 2px rgb(16 24 40 / 8%), 0 2px 8px rgb(16 24 40 / 6%);
+  --radius: 14px;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0c1015;
+    --panel: #161b22;
+    --panel-2: #1d232c;
+    --text: #e9eef5;
+    --muted: #a0abb9;
+    --line: #2b3440;
+    --accent: #6ea8ff;
+    --accent-text: #08121f;
+    --ok: #4cd08e;
+    --warn: #f0b64a;
+    --bad: #ff8a80;
+    --info: #6ea8ff;
+    --ok-bg: #12301f;
+    --warn-bg: #3a2a0c;
+    --bad-bg: #3d1816;
+    --info-bg: #14263f;
+    --shadow: 0 1px 2px rgb(0 0 0 / 40%);
+  }
+}
+
+:root[data-theme="dark"] {
+  --bg: #0c1015;
+  --panel: #161b22;
+  --panel-2: #1d232c;
+  --text: #e9eef5;
+  --muted: #a0abb9;
+  --line: #2b3440;
+  --accent: #6ea8ff;
+  --accent-text: #08121f;
+  --ok: #4cd08e;
+  --warn: #f0b64a;
+  --bad: #ff8a80;
+  --info: #6ea8ff;
+  --ok-bg: #12301f;
+  --warn-bg: #3a2a0c;
+  --bad-bg: #3d1816;
+  --info-bg: #14263f;
+  --shadow: 0 1px 2px rgb(0 0 0 / 40%);
+  color-scheme: dark;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  font-size: clamp(16px, 1.1vw + 11px, 22px);
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  line-height: 1.45;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.skip {
+  position: absolute;
+  left: 0.5rem;
+  top: -4rem;
+  background: var(--accent);
+  color: var(--accent-text);
+  padding: 0.5rem 0.9rem;
+  border-radius: 8px;
+  z-index: 10;
+}
+
+.skip:focus {
+  top: 0.5rem;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.5rem;
+  padding: 0.9rem 1.25rem;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+
+.brand {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+h1 {
+  margin: 0;
+  font-size: 1.5rem;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+h2 {
+  margin: 0 0 0.6rem;
+  font-size: 1.05rem;
+  color: var(--muted);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+h3 {
+  margin: 0.8rem 0 0.3rem;
+  font-size: 0.95rem;
+  color: var(--muted);
+}
+
+p {
+  margin: 0.25rem 0;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.small {
+  font-size: 0.85rem;
+}
+
+.status-cluster {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.25rem 0.8rem;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 0.95rem;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+}
+
+.chip::before {
+  content: "";
+  width: 0.65rem;
+  height: 0.65rem;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.chip[data-health="live"] {
+  background: var(--ok-bg);
+  color: var(--ok);
+  border-color: transparent;
+}
+
+.chip[data-health="live"]::before {
+  background: var(--ok);
+}
+
+.chip[data-health="stale"] {
+  background: var(--warn-bg);
+  color: var(--warn);
+  border-color: transparent;
+}
+
+.chip[data-health="stale"]::before {
+  background: var(--warn);
+}
+
+.chip[data-health="disconnected"] {
+  background: var(--bad-bg);
+  color: var(--bad);
+  border-color: transparent;
+}
+
+.chip[data-health="disconnected"]::before {
+  background: var(--bad);
+}
+
+.chip[data-health="connecting"] {
+  background: var(--info-bg);
+  color: var(--info);
+  border-color: transparent;
+}
+
+.chip[data-health="connecting"]::before {
+  background: var(--info);
+}
+
+.actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+button {
+  font: inherit;
+  font-weight: 600;
+  padding: 0.5rem 1rem;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  color: var(--text);
+  cursor: pointer;
+  min-height: 2.5rem;
+}
+
+button:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+button.primary {
+  background: var(--accent);
+  color: var(--accent-text);
+  border-color: transparent;
+}
+
+input[type="text"],
+input[type="password"] {
+  font: inherit;
+  width: 100%;
+  padding: 0.55rem 0.7rem;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  color: var(--text);
+  min-height: 2.5rem;
+}
+
+label {
+  display: block;
+  font-weight: 600;
+  margin-bottom: 0.7rem;
+}
+
+label .hint {
+  display: block;
+  font-weight: 400;
+  color: var(--muted);
+  font-size: 0.85rem;
+  margin-top: 0.15rem;
+}
+
+#connect {
+  max-width: 34rem;
+  margin: 1.25rem auto;
+  padding: 1.25rem;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+#form-error {
+  color: var(--bad);
+  font-weight: 600;
+  min-height: 1.4em;
+}
+
+#banner {
+  margin: 1rem 1.25rem 0;
+  padding: 0.7rem 1rem;
+  border-radius: 12px;
+  font-weight: 600;
+}
+
+#banner[data-kind="stale"] {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+
+#banner[data-kind="disconnected"] {
+  background: var(--bad-bg);
+  color: var(--bad);
+}
+
+#banner[data-kind="connecting"] {
+  background: var(--info-bg);
+  color: var(--info);
+}
+
+main {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
+  gap: 1rem;
+  padding: 1rem 1.25rem 1.5rem;
+}
+
+.card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 1rem 1.1rem;
+  min-width: 0;
+}
+
+@media (min-width: 62rem) {
+  .card.wide {
+    grid-column: span 2;
+  }
+}
+
+/* Values from the printer are dimmed when they are not current, but stay readable (3:1 or better). */
+main[data-fresh="false"] .live {
+  opacity: 0.7;
+  filter: grayscale(0.7);
+}
+
+.state-line {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.state-label {
+  font-size: clamp(1.6rem, 2.4vw + 0.8rem, 2.6rem);
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.dot {
+  width: 0.9rem;
+  height: 0.9rem;
+  border-radius: 50%;
+  background: var(--muted);
+  flex: none;
+}
+
+[data-kind="printing"] .dot {
+  background: var(--info);
+}
+
+[data-kind="idle"] .dot {
+  background: var(--ok);
+}
+
+[data-kind="paused"] .dot,
+[data-kind="busy"] .dot {
+  background: var(--warn);
+}
+
+[data-kind="error"] .dot {
+  background: var(--bad);
+}
+
+[data-kind="finished"] .dot {
+  background: var(--ok);
+}
+
+.progress-line {
+  display: flex;
+  align-items: baseline;
+  gap: 0.8rem;
+  margin-top: 0.6rem;
+}
+
+.big {
+  font-size: clamp(2.2rem, 4vw + 0.6rem, 4rem);
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.track {
+  height: 0.9rem;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  overflow: hidden;
+  flex: 1;
+}
+
+.fill {
+  display: block;
+  height: 100%;
+  width: calc(var(--p, 0) * 1%);
+  background: var(--accent);
+  border-radius: 999px;
+}
+
+.file-name {
+  margin-top: 0.7rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
+  gap: 0.7rem;
+  margin-top: 0.8rem;
+}
+
+.metric {
+  background: var(--panel-2);
+  border-radius: 10px;
+  padding: 0.5rem 0.7rem;
+}
+
+.metric .k {
+  display: block;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.metric .v {
+  font-size: 1.25rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.faults {
+  margin: 0.7rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.faults li {
+  background: var(--bad-bg);
+  color: var(--bad);
+  font-weight: 700;
+  border-radius: 10px;
+  padding: 0.45rem 0.7rem;
+  margin-top: 0.4rem;
+}
+
+.rows {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.8rem;
+  flex-wrap: wrap;
+}
+
+.row .name {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.row .val {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.temp .val {
+  font-size: 1.6rem;
+}
+
+.temp .sub {
+  font-size: 0.9rem;
+  color: var(--muted);
+  font-weight: 600;
+  margin-left: 0.4rem;
+}
+
+.meter {
+  height: 0.5rem;
+  background: var(--panel-2);
+  border-radius: 999px;
+  overflow: hidden;
+  min-width: 6rem;
+  flex: 1 1 6rem;
+}
+
+.meter > span {
+  display: block;
+  height: 100%;
+  width: calc(var(--p, 0) * 1%);
+  background: var(--accent);
+}
+
+.trays {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+  gap: 0.6rem;
+}
+
+.tray {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 0.6rem;
+  background: var(--panel-2);
+  min-width: 0;
+}
+
+.tray[data-active="true"] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.swatch {
+  display: block;
+  height: 1.6rem;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--c, transparent);
+  margin-bottom: 0.4rem;
+}
+
+.swatch[data-empty="true"] {
+  background-image: repeating-linear-gradient(135deg, transparent 0 6px, var(--line) 6px 8px);
+}
+
+.tray .t-head {
+  display: flex;
+  justify-content: space-between;
+  font-weight: 700;
+}
+
+.tray .t-line {
+  font-size: 0.85rem;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.badge {
+  display: inline-block;
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 0.05rem 0.5rem;
+  border-radius: 999px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+
+.badge.warn {
+  background: var(--warn-bg);
+  color: var(--warn);
+  border-color: transparent;
+}
+
+.badge.ok {
+  background: var(--ok-bg);
+  color: var(--ok);
+  border-color: transparent;
+}
+
+.camera-view {
+  position: relative;
+  background: #000;
+  border-radius: 12px;
+  overflow: hidden;
+  aspect-ratio: 16 / 9;
+  display: grid;
+  place-items: center;
+  color: #cfd6df;
+  margin-top: 0.6rem;
+}
+
+.camera-view img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.camera-view iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #000;
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.45rem;
+  max-height: 24rem;
+  overflow: auto;
+}
+
+.list li {
+  background: var(--panel-2);
+  border-radius: 10px;
+  padding: 0.45rem 0.7rem;
+}
+
+.list .title {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.list .meta {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.dots {
+  display: inline-flex;
+  gap: 0.2rem;
+  vertical-align: middle;
+}
+
+.dots i {
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 50%;
+  background: var(--c, #888);
+  border: 1px solid var(--line);
+}
+
+details {
+  margin-top: 0.4rem;
+}
+
+summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+dl.kv {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.25rem 1rem;
+  margin: 0.6rem 0 0;
+}
+
+dl.kv dt {
+  color: var(--muted);
+}
+
+dl.kv dd {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.log {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.8rem;
+  white-space: pre-wrap;
+  max-height: 14rem;
+  overflow: auto;
+  background: var(--panel-2);
+  border-radius: 10px;
+  padding: 0.6rem;
+}
+
+footer {
+  padding: 0 1.25rem 2rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.note {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.err {
+  color: var(--bad);
+  font-weight: 600;
+}
+
+/* Controls: the unlock pane, the groups of buttons, the result line and the confirmation box. */
+input[type="number"] {
+  font: inherit;
+  padding: 0.55rem 0.7rem;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  color: var(--text);
+  min-height: 2.5rem;
+}
+
+.ctl-head {
+  align-items: center;
+  margin-bottom: 0.4rem;
+}
+
+.ctl-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: 0.2rem 1.75rem;
+}
+
+.ctl-group {
+  min-width: 0;
+}
+
+.ctl-group h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.ctl-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.4rem 0;
+}
+
+.ctl-row label {
+  display: inline-block;
+  min-width: 7.5rem;
+  margin: 0;
+}
+
+.ctl-row input {
+  width: 5rem;
+}
+
+.ctl-why {
+  min-height: 1.2em;
+  margin: 0.3rem 0 0;
+}
+
+.ctl-result {
+  margin: 0.9rem 0 0;
+  padding: 0.65rem 0.95rem;
+  border-radius: 12px;
+  font-weight: 600;
+  background: var(--panel-2);
+  overflow-wrap: anywhere;
+}
+
+.ctl-result[data-kind="ok"] {
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+
+.ctl-result[data-kind="warn"] {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+
+.ctl-result[data-kind="bad"] {
+  background: var(--bad-bg);
+  color: var(--bad);
+}
+
+.ctl-result[data-kind="info"] {
+  background: var(--info-bg);
+  color: var(--info);
+}
+
+button.danger {
+  background: var(--bad-bg);
+  color: var(--bad);
+  border-color: var(--bad);
+}
+
+dialog {
+  box-sizing: border-box;
+  width: min(34rem, calc(100vw - 2rem));
+  padding: 1.25rem 1.4rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 12px 40px rgb(0 0 0 / 35%);
+}
+
+dialog::backdrop {
+  background: rgb(0 0 0 / 55%);
+}
+
+dialog h2 {
+  margin: 0 0 0.5rem;
+  color: var(--text);
+  font-size: 1.3rem;
+  overflow-wrap: anywhere;
+}
+
+dialog .actions {
+  justify-content: flex-end;
+  margin-top: 1rem;
+}
+
+.confirm-lines {
+  margin: 0.4rem 0;
+  padding-left: 1.2rem;
+  overflow-wrap: anywhere;
+}
+
+.confirm-warning {
+  margin: 0.6rem 0;
+  padding: 0.55rem 0.8rem;
+  border-radius: 10px;
+  background: var(--warn-bg);
+  color: var(--warn);
+  font-weight: 700;
+}
+
+.mono {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  overflow-wrap: anywhere;
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#dashboard">Skip to the dashboard</a>
+
+<header class="bar">
+  <div class="brand">
+    <h1 id="title">CC2 dashboard</h1>
+    <p id="subtitle" class="muted small">Monitor an Elegoo Centauri Carbon 2 on your local network, with locked controls</p>
+  </div>
+  <div class="status-cluster">
+    <span id="chip" class="chip" data-health="idle">Not connected</span>
+    <span id="age" class="muted"></span>
+  </div>
+  <div class="actions">
+    <button type="button" id="btn-theme">Theme: Auto</button>
+    <button type="button" id="btn-reconnect" hidden>Reconnect</button>
+    <button type="button" id="btn-disconnect" hidden>Disconnect</button>
+  </div>
+</header>
+
+<div id="banner" role="status" hidden></div>
+
+<section id="connect" aria-labelledby="connect-h">
+  <h2 id="connect-h">Connect to your printer</h2>
+  <form id="connect-form" autocomplete="off" novalidate>
+    <label for="in-address">Printer IP address
+      <input id="in-address" type="text" inputmode="decimal" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="192.168.x.x">
+      <span class="hint">A private address on your own network (10.x.x.x, 172.16-31.x.x or 192.168.x.x), without a port.</span>
+    </label>
+    <label for="in-code">LAN access code
+      <input id="in-code" type="password" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <span class="hint">From the printer's LAN Only settings. Kept in memory only.</span>
+    </label>
+    <label for="in-serial">Serial number (optional)
+      <input id="in-serial" type="password" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <span class="hint">Leave empty to try to find it automatically. It is never shown or stored.</span>
+    </label>
+    <button type="submit" id="btn-connect" class="primary">Connect</button>
+    <p id="form-error" role="alert"></p>
+  </form>
+  <p class="note">Open this file from your computer (not from a website). It shows what the printer reports. The controls (light, fans, heaters, print speed, pause, resume and stop) stay locked until you unlock them, and each command asks you to confirm it first. Nothing you type is saved.</p>
+</section>
+
+<main id="dashboard" data-fresh="true" hidden>
+  <section class="card wide" id="card-print" aria-labelledby="h-print">
+    <h2 id="h-print">Print</h2>
+    <div class="live" id="print-live" data-kind="offline">
+      <div class="state-line"><span class="dot" aria-hidden="true"></span><span id="state-label" class="state-label">Waiting for the printer</span></div>
+      <div id="job" hidden>
+        <div class="progress-line">
+          <span id="progress-value" class="big">&mdash;</span>
+          <span class="track" role="progressbar" aria-label="Print progress" aria-valuemin="0" aria-valuemax="100" id="progress-track"><span class="fill" id="progress-fill"></span></span>
+        </div>
+        <p id="job-file" class="file-name"></p>
+        <div class="metrics">
+          <div class="metric"><span class="k">Layer</span><span class="v" id="m-layer">&mdash;</span></div>
+          <div class="metric"><span class="k">Elapsed</span><span class="v" id="m-elapsed">&mdash;</span></div>
+          <div class="metric"><span class="k">Remaining</span><span class="v" id="m-remaining">&mdash;</span></div>
+          <div class="metric"><span class="k">Finishes about</span><span class="v" id="m-finish">&mdash;</span></div>
+          <div class="metric"><span class="k">File created</span><span class="v" id="m-created">&mdash;</span></div>
+          <div class="metric"><span class="k">Estimated total</span><span class="v" id="m-total">&mdash;</span></div>
+        </div>
+      </div>
+      <p id="idle-note" class="muted" hidden>No print in progress.</p>
+    </div>
+    <ul id="faults" class="faults" role="alert"></ul>
+  </section>
+
+  <section class="card" id="card-temps" aria-labelledby="h-temps">
+    <h2 id="h-temps">Temperatures</h2>
+    <div class="rows live" id="temps"></div>
+  </section>
+
+  <section class="card" id="card-fans" aria-labelledby="h-fans">
+    <h2 id="h-fans">Fans, light and speed</h2>
+    <div class="rows live" id="fans"></div>
+  </section>
+
+  <section class="card wide" id="card-controls" aria-labelledby="h-controls">
+    <h2 id="h-controls">Controls</h2>
+    <div id="controls-locked">
+      <p>These controls send commands that change the printer: the chamber light, the fans, the heater targets, the print speed, and pausing, resuming or stopping a print. Keep the build plate clear and the printer's own touchscreen within reach. Every command asks you to confirm it first.</p>
+      <p id="lock-note" class="muted small"></p>
+      <div class="actions"><button type="button" id="btn-unlock" class="primary">Unlock controls</button></div>
+    </div>
+    <div id="controls-open" hidden>
+      <div class="actions ctl-head">
+        <button type="button" id="btn-lock">Lock controls</button>
+        <span id="lock-timer" class="muted small"></span>
+      </div>
+      <div id="ctl-groups" class="ctl-groups"></div>
+    </div>
+    <p id="control-result" class="ctl-result" role="status" data-kind="" hidden></p>
+  </section>
+
+  <section class="card wide" id="card-canvas" aria-labelledby="h-canvas">
+    <h2 id="h-canvas">Canvas and filament</h2>
+    <div class="live" id="canvas"></div>
+    <div class="rows live" id="spool"></div>
+  </section>
+
+  <section class="card wide" id="card-camera" aria-labelledby="h-camera">
+    <h2 id="h-camera">Camera</h2>
+    <div class="actions">
+      <button type="button" id="btn-camera">Start camera</button>
+      <a id="camera-link" class="small" href="#" target="_blank" rel="noopener noreferrer" hidden>Open the camera in a new tab</a>
+    </div>
+    <p id="camera-note" class="muted small">The camera loads only while it is on.</p>
+    <div id="camera-view" class="camera-view" hidden></div>
+  </section>
+
+  <section class="card" id="card-files" aria-labelledby="h-files">
+    <h2 id="h-files">Files on the printer</h2>
+    <div class="rows live"><div class="row"><span class="name">File list</span><span class="val" id="files-total">&mdash;</span></div><p class="muted small">The total of the file list below. It is not the storage capacity or the free space.</p></div>
+    <ul class="list live" id="files"></ul>
+    <p id="files-note" class="muted small"></p>
+    <div class="actions"><button type="button" id="btn-files-more" hidden>Load more</button><button type="button" id="btn-files-refresh">Refresh</button></div>
+  </section>
+
+  <section class="card" id="card-history" aria-labelledby="h-history">
+    <h2 id="h-history">Print history</h2>
+    <ul class="list live" id="history"></ul>
+    <p id="history-note" class="muted small"></p>
+    <div class="actions"><button type="button" id="btn-history-refresh">Refresh</button></div>
+  </section>
+
+  <section class="card wide" id="card-details" aria-labelledby="h-details">
+    <h2 id="h-details">Details</h2>
+    <details>
+      <summary>Printer details</summary>
+      <dl class="kv live" id="details"></dl>
+    </details>
+    <details>
+      <summary>Connection log</summary>
+      <div class="log" id="log" aria-live="off"></div>
+    </details>
+  </section>
+</main>
+
+<footer>
+  <p>Values come straight from the printer over your local network and are not saved anywhere. Times from the printer are shown in UTC. Version 0.2.0.</p>
+</footer>
+<div id="live" class="sr-only" aria-live="polite"></div>
+
+<dialog id="confirm" aria-labelledby="confirm-title">
+  <h2 id="confirm-title"></h2>
+  <ul id="confirm-lines" class="confirm-lines"></ul>
+  <p id="confirm-warning" class="confirm-warning" hidden></p>
+  <p id="confirm-hardware" class="muted small"></p>
+  <p id="confirm-request" class="mono small"></p>
+  <div id="confirm-typed" hidden>
+    <label for="in-typed">Type <strong id="confirm-word"></strong> to confirm
+      <input id="in-typed" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false">
+    </label>
+  </div>
+  <p id="confirm-state" class="muted small" role="status"></p>
+  <div class="actions">
+    <button type="button" id="btn-confirm-cancel" autofocus>Cancel</button>
+    <button type="button" id="btn-confirm-send" class="primary">Send command</button>
+  </div>
+</dialog>
+
+<script>
+(() => {
+'use strict';
+const __m_camera = (() => {
+// The camera is on demand. An <img> shows the printer's MJPEG stream. Firefox rewrites the address of an image
+// on a page opened from a file to https, which the printer does not speak, so Firefox is shown the stream in
+// an <iframe> from the start (the printer is never sent the failed https attempt). Any other browser that
+// shows no picture within a few seconds falls back to the frame as well. Stopping removes the address, which
+// is what closes the connection.
+const FIRST_FRAME_MS = 6000;
+
+class CameraController {
+  #view;
+  #doc;
+  #timers;
+  #mode; // 'image' until it fails once, then 'frame' for the rest of the page's life
+  #state = 'stopped'; // stopped | starting | image | frame
+  #img = null;
+  #frame = null;
+  #timer = null;
+  #counter = 0;
+  onchange = () => {};
+
+  constructor({ view, doc = document, timers = globalThis, preferFrame = false }) {
+    this.#view = view;
+    this.#doc = doc;
+    this.#timers = timers;
+    this.#mode = preferFrame ? 'frame' : 'image';
+  }
+
+  get state() {
+    return this.#state;
+  }
+
+  get active() {
+    return this.#state !== 'stopped';
+  }
+
+  start(url) {
+    this.stop();
+    this.#view.hidden = false;
+    if (this.#mode === 'frame') {
+      this.#showFrame(url);
+      return;
+    }
+    const img = this.#doc.createElement('img');
+    img.alt = 'Live view from the printer camera';
+    img.referrerPolicy = 'no-referrer';
+    img.addEventListener('load', () => {
+      if (this.#img !== img) return;
+      this.#timers.clearTimeout(this.#timer);
+      this.#state = 'image';
+      this.onchange();
+    });
+    img.addEventListener('error', () => {
+      if (this.#img === img) this.#fallBack(url);
+    });
+    this.#img = img;
+    this.#state = 'starting';
+    this.#timer = this.#timers.setTimeout(() => {
+      if (this.#img === img && this.#state === 'starting') this.#fallBack(url);
+    }, FIRST_FRAME_MS);
+    this.#view.replaceChildren(img);
+    this.#counter += 1;
+    img.src = `${url}${url.includes('?') ? '&' : '?'}_t=${this.#counter}`;
+    this.onchange();
+  }
+
+  stop() {
+    this.#timers.clearTimeout(this.#timer);
+    this.#timer = null;
+    this.#dropImage();
+    this.#dropFrame();
+    this.#view.replaceChildren();
+    this.#view.hidden = true;
+    if (this.#state !== 'stopped') {
+      this.#state = 'stopped';
+      this.onchange();
+    }
+  }
+
+  #fallBack(url) {
+    this.#timers.clearTimeout(this.#timer);
+    this.#dropImage();
+    this.#mode = 'frame';
+    this.#showFrame(url);
+  }
+
+  #showFrame(url) {
+    const frame = this.#doc.createElement('iframe');
+    frame.setAttribute('sandbox', '');
+    frame.referrerPolicy = 'no-referrer';
+    frame.title = 'Live view from the printer camera';
+    this.#frame = frame;
+    this.#view.replaceChildren(frame);
+    frame.src = url;
+    this.#state = 'frame';
+    this.onchange();
+  }
+
+  #dropImage() {
+    if (!this.#img) return;
+    this.#img.removeAttribute('src');
+    this.#img.remove();
+    this.#img = null;
+  }
+
+  #dropFrame() {
+    if (!this.#frame) return;
+    this.#frame.removeAttribute('src');
+    this.#frame.remove();
+    this.#frame = null;
+  }
+}
+return { CameraController };
+})();
+const __m_address = (() => {
+// Validation of what the user types. The rules mirror the plugin's lan.validate_address and validate_target.
+
+const OCTET = /^(0|[1-9][0-9]{0,2})$/;
+const SERIAL = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/;
+
+// Private IPv4 only (10/8, 172.16/12, 192.168/16): four decimal octets without leading zeros. No hostname,
+// no port, no scheme, no IPv6, no hexadecimal, octal or single-number forms.
+function parsePrinterAddress(text) {
+  const message = "Enter the printer's private IPv4 address (10.x, 172.16-31.x or 192.168.x) without a port or URL.";
+  if (typeof text !== 'string') return { ok: false, message };
+  const parts = text.trim().split('.');
+  if (parts.length !== 4 || !parts.every((part) => OCTET.test(part))) return { ok: false, message };
+  const [a, b, c, d] = parts.map(Number);
+  if ([a, b, c, d].some((n) => n > 255)) return { ok: false, message };
+  const privateRange = a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
+  if (!privateRange) return { ok: false, message };
+  return { ok: true, address: `${a}.${b}.${c}.${d}` };
+}
+
+function parseAccessCode(text) {
+  const message = "Enter the printer's LAN access code without spaces or control characters.";
+  if (typeof text !== 'string' || text.length < 1 || text.length > 64) return { ok: false, message };
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i);
+    if (code < 0x21 || code > 0x7e) return { ok: false, message };
+  }
+  return { ok: true, accessCode: text };
+}
+
+// The serial number is optional input; an empty string means "try to learn it".
+function parseSerial(text) {
+  if (typeof text !== 'string') return { ok: false, message: 'Enter the serial number as shown on the printer.' };
+  const trimmed = text.trim();
+  if (trimmed === '') return { ok: true, serial: '' };
+  if (!SERIAL.test(trimmed)) return { ok: false, message: 'The serial number may contain letters, digits and . _ - only.' };
+  return { ok: true, serial: trimmed };
+}
+
+function isValidSerial(value) {
+  return typeof value === 'string' && SERIAL.test(value);
+}
+return { parsePrinterAddress, parseAccessCode, parseSerial, isValidSerial };
+})();
+const __m_util = (() => {
+// Small helpers shared by every module: text cleaning, number guards, formatting and a safe delta merge.
+
+const UNSAFE_TEXT = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\p{Zl}\p{Zp}]|(?! )\p{Zs}/gu;
+const BLOCKED_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const HEX_COLOR = /^#([0-9A-Fa-f]{6})$/;
+const HEX_COLOR_0X = /^0[xX]([0-9A-Fa-f]{6})$/;
+
+const DASH = '\u2014';
+
+function isPlainObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+// Printer-supplied text that is safe to show: printable characters only, bounded in length. Control,
+// bidirectional and zero-width format characters, lone surrogates, private-use and unassigned code points,
+// line and paragraph separators and every space other than U+0020 are dropped.
+function cleanText(value, limit = 255) {
+  if (typeof value !== 'string') return '';
+  const head = value.length > limit * 4 ? value.slice(0, limit * 4) : value;
+  const cleaned = head.replace(UNSAFE_TEXT, '');
+  if (cleaned.length <= limit) return cleaned;
+  return Array.from(cleaned).slice(0, limit).join('');
+}
+
+function toInt(value, min, max) {
+  return typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max ? value : null;
+}
+
+function toNumber(value, min, max) {
+  return typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max ? value : null;
+}
+
+function toSwitch(value) {
+  if (typeof value === 'boolean') return value;
+  if (value === 0 || value === 1) return value === 1;
+  return null;
+}
+
+// '#RRGGBB' (or '0xRRGGBB') to '#RRGGBB' in upper case; anything else is null.
+function toHexColor(value) {
+  if (typeof value !== 'string') return null;
+  const direct = HEX_COLOR.exec(value);
+  if (direct) return `#${direct[1].toUpperCase()}`;
+  const prefixed = HEX_COLOR_0X.exec(value);
+  return prefixed ? `#${prefixed[1].toUpperCase()}` : null;
+}
+
+// Merges a printer status delta into the cached status: objects merge key by key, arrays and scalars
+// replace, and `exception_code` is replaced whole so that cleared faults disappear. Keys that could
+// reach Object.prototype are skipped; depth and size are bounded.
+function mergeDelta(target, delta, depth = 0, budget = { left: 4000 }) {
+  if (!isPlainObject(delta) || !isPlainObject(target) || depth > 8) return target;
+  for (const key of Object.keys(delta)) {
+    if (BLOCKED_KEYS.has(key)) continue;
+    budget.left -= 1;
+    if (budget.left < 0) break;
+    const value = delta[key];
+    if (key === 'exception_code' || !isPlainObject(value)) {
+      target[key] = value;
+    } else {
+      if (!isPlainObject(target[key])) target[key] = {};
+      mergeDelta(target[key], value, depth + 1, budget);
+    }
+  }
+  return target;
+}
+
+function formatDuration(seconds) {
+  if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds < 0 || seconds > 31_536_000) return DASH;
+  const total = Math.floor(seconds);
+  const days = Math.floor(total / 86_400);
+  const hours = Math.floor((total % 86_400) / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const secs = total % 60;
+  if (days) return `${days}d ${hours}h`;
+  if (hours) return `${hours}h ${String(minutes).padStart(2, '0')}min`;
+  if (minutes) return `${minutes}min ${String(secs).padStart(2, '0')}s`;
+  return `${secs}s`;
+}
+
+function formatBytes(bytes) {
+  if (typeof bytes !== 'number' || !Number.isFinite(bytes) || bytes < 0 || bytes > 2 ** 53) return DASH;
+  const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
+  let value = bytes;
+  let index = 0;
+  while (value >= 1024 && index < units.length - 1) {
+    value /= 1024;
+    index += 1;
+  }
+  return index === 0 ? `${value}B` : `${value.toFixed(value >= 100 ? 0 : 1)}${units[index]}`;
+}
+
+function formatTemperature(value) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return DASH;
+  const rounded = Math.round(value * 10) / 10;
+  return `${Number.isInteger(rounded) ? rounded : rounded.toFixed(1)}\u00B0C`;
+}
+
+function formatAge(milliseconds) {
+  if (typeof milliseconds !== 'number' || !Number.isFinite(milliseconds) || milliseconds < 0) return DASH;
+  const seconds = Math.floor(milliseconds / 1000);
+  if (seconds < 2) return 'just now';
+  if (seconds < 60) return `${seconds}s ago`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}min ago`;
+  const hours = Math.floor(minutes / 60);
+  return `${hours}h ${minutes % 60}min ago`;
+}
+
+// Epoch seconds on the printer's own clock, shown as UTC because the printer's time zone is not known.
+function formatUtc(epochSeconds) {
+  if (typeof epochSeconds !== 'number' || !Number.isFinite(epochSeconds) || epochSeconds < 0 || epochSeconds > 4_102_444_800) {
+    return DASH;
+  }
+  return `${new Date(epochSeconds * 1000).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
+}
+
+function formatClock(date) {
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function randomHex(count, getRandomValues) {
+  const bytes = new Uint8Array(Math.ceil(count / 2));
+  getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('').slice(0, count);
+}
+return { DASH, isPlainObject, cleanText, toInt, toNumber, toSwitch, toHexColor, mergeDelta, formatDuration, formatBytes, formatTemperature, formatAge, formatUtc, formatClock, randomHex };
+})();
+const __m_protocol = (() => {
+const { isValidSerial } = __m_address;
+const { isPlainObject, toInt } = __m_util;
+// What the page says to the printer, and how it reads the answers.
+
+
+
+const WS_PORT = 9001;
+const CAMERA_PORT = 8080;
+const CLIENT_PREFIX = '0dsh';
+const SPACING_MS = 2500; // at least this long between any two messages sent to the printer
+const PING_INTERVAL_MS = 10_000;
+const REGISTER_TIMEOUT_MS = 3000;
+const REGISTER_ATTEMPTS = 4;
+const FILE_PAGE_SIZE = 20;
+
+const CLIENT_ID = /^0dsh[0-9a-f]{6}$/;
+
+function topicsFor(serial, clientId) {
+  if (!isValidSerial(serial) || !CLIENT_ID.test(clientId)) throw new Error('invalid serial number or client id');
+  return Object.freeze({
+    register: `elegoo/${serial}/api_register`,
+    registerReply: `elegoo/${serial}/${clientId}_req/register_response`,
+    request: `elegoo/${serial}/${clientId}/api_request`,
+    reply: `elegoo/${serial}/${clientId}/api_response`,
+    status: `elegoo/${serial}/api_status`,
+  });
+}
+
+const SERIAL_DISCOVERY_FILTER = 'elegoo/+/api_status';
+
+// The serial number is the second level of a three-level status topic.
+function serialFromStatusTopic(topic) {
+  const parts = typeof topic === 'string' ? topic.split('/') : [];
+  if (parts.length === 3 && parts[0] === 'elegoo' && parts[2] === 'api_status' && isValidSerial(parts[1])) return parts[1];
+  return null;
+}
+
+// A file name on the printer's internal storage: one printable segment, no separators or escapes.
+function localFileName(value) {
+  if (
+    typeof value !== 'string' || value === '' || value.length > 240
+    || /[\u0000-\u001f\u007f\\:%/]/.test(value) || value === '.' || value === '..'
+  ) {
+    return null;
+  }
+  return value;
+}
+
+// The complete list of requests the page may send. Every entry reads; none changes the printer. This is the
+// only place a method number is written down, and send paths accept nothing that is not in this table.
+const READ_ONLY_REQUESTS = Object.freeze({
+  attributes: Object.freeze({ method: 1001, timeoutMs: 8000, params: () => ({}) }),
+  status: Object.freeze({ method: 1002, timeoutMs: 8000, params: () => ({}) }),
+  history: Object.freeze({ method: 1036, timeoutMs: 30_000, params: () => ({}) }),
+  cameraUrl: Object.freeze({ method: 1042, timeoutMs: 5000, params: () => ({}) }),
+  files: Object.freeze({
+    method: 1044,
+    timeoutMs: 30_000,
+    params: ({ offset }) => {
+      const start = toInt(offset, 0, 100_000);
+      if (start === null) throw new Error('invalid file list offset');
+      return { storage_media: 'local', offset: start, limit: FILE_PAGE_SIZE };
+    },
+  }),
+  fileDetail: Object.freeze({
+    method: 1046,
+    timeoutMs: 10_000,
+    params: ({ filename }) => {
+      const name = localFileName(filename);
+      if (name === null) throw new Error('invalid file name');
+      return { storage_media: 'local', filename: name };
+    },
+  }),
+  externalSpool: Object.freeze({ method: 1061, timeoutMs: 8000, params: () => ({}) }),
+  canvas: Object.freeze({ method: 2005, timeoutMs: 8000, params: () => ({}) }),
+});
+
+const ALLOWED_METHODS = Object.freeze(Object.values(READ_ONLY_REQUESTS).map((entry) => entry.method));
+
+function requestPayload(name, args, id) {
+  const entry = Object.hasOwn(READ_ONLY_REQUESTS, name) ? READ_ONLY_REQUESTS[name] : undefined;
+  if (!entry || !ALLOWED_METHODS.includes(entry.method) || !Number.isSafeInteger(id)) throw new Error('request not allowed');
+  return JSON.stringify({ id, method: entry.method, params: entry.params(args ?? {}) });
+}
+
+// The controllable heaters and fans, with the plugin's bounds (src/centauri_canvas/device.py, _THERMALS and _FANS).
+const HEATERS = Object.freeze({
+  extruder: Object.freeze({ label: 'nozzle', max: 300 }),
+  heater_bed: Object.freeze({ label: 'bed', max: 110 }),
+});
+const CONTROLLABLE_FANS = Object.freeze({ fan: 'model fan', aux_fan: 'auxiliary fan', box_fan: 'case fan' });
+
+const SIMPLE_ACK_MS = 8000;
+const PRINT_ACK_MS = 60_000;
+
+// The complete list of commands that change the printer, apart from the reads above. Nothing in the page sends
+// one on its own: session.js sends one only after the user unlocked the controls, asked for it and confirmed it
+// in a box that states what will happen, and then only once. The shapes and the bounds are the audited plugin's
+// (device.py, make_control), which match the vendor panel's; the acknowledgement times are lan.py's.
+const CONTROL_REQUESTS = Object.freeze({
+  light: Object.freeze({
+    method: 1029,
+    timeoutMs: SIMPLE_ACK_MS,
+    params: ({ on }) => {
+      if (typeof on !== 'boolean') throw new Error('choose light on or off');
+      return { power: on ? 1 : 0 };
+    },
+  }),
+  fan: Object.freeze({
+    method: 1030,
+    timeoutMs: SIMPLE_ACK_MS,
+    params: ({ fan, percent }) => {
+      if (typeof fan !== 'string' || !Object.hasOwn(CONTROLLABLE_FANS, fan)) throw new Error('choose a controllable fan');
+      if (!Number.isInteger(percent) || percent < 0 || percent > 100) throw new Error('the fan speed must be a whole number from 0 to 100');
+      return { [fan]: Math.round((percent * 255) / 100) };
+    },
+  }),
+  temperature: Object.freeze({
+    method: 1028,
+    timeoutMs: SIMPLE_ACK_MS,
+    params: ({ heater, target }) => {
+      const limit = typeof heater === 'string' && Object.hasOwn(HEATERS, heater) ? HEATERS[heater] : null;
+      if (limit === null) throw new Error('choose a controllable heater');
+      if (!Number.isInteger(target) || target < 0 || target > limit.max) {
+        throw new Error(`the ${limit.label} target must be a whole number from 0 to ${limit.max}`);
+      }
+      return { [heater]: target };
+    },
+  }),
+  speed: Object.freeze({
+    method: 1031,
+    timeoutMs: SIMPLE_ACK_MS,
+    params: ({ mode }) => {
+      if (!Number.isInteger(mode) || mode < 0 || mode > 3) throw new Error('the speed mode must be 0, 1, 2 or 3');
+      return { mode };
+    },
+  }),
+  pause: Object.freeze({ method: 1021, timeoutMs: PRINT_ACK_MS, params: () => ({}) }),
+  stop: Object.freeze({ method: 1022, timeoutMs: PRINT_ACK_MS, params: () => ({}) }),
+  resume: Object.freeze({ method: 1023, timeoutMs: PRINT_ACK_MS, params: () => ({}) }),
+});
+
+const CONTROL_METHODS = Object.freeze(Object.values(CONTROL_REQUESTS).map((entry) => entry.method));
+
+function controlPayload(name, args, id) {
+  const entry = typeof name === 'string' && Object.hasOwn(CONTROL_REQUESTS, name) ? CONTROL_REQUESTS[name] : undefined;
+  if (!entry || !CONTROL_METHODS.includes(entry.method) || !Number.isSafeInteger(id)) throw new Error('command not allowed');
+  return JSON.stringify({ id, method: entry.method, params: entry.params(args ?? {}) });
+}
+
+function registrationPayload(clientId) {
+  return JSON.stringify({ client_id: clientId, request_id: `${clientId}_req` });
+}
+
+const PING_PAYLOAD = '{"type":"PING"}';
+
+const decoder = new TextDecoder('utf-8');
+
+function parseMessage(bytes) {
+  try {
+    const parsed = JSON.parse(decoder.decode(bytes));
+    return isPlainObject(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+// Sorts one incoming message into what it is. Anything unexpected is 'ignored'.
+function classify(topic, message, { topics, clientId }) {
+  if (!message) return { kind: 'ignored' };
+  if (topic === topics.registerReply) {
+    if (message.client_id === clientId && typeof message.error === 'string') {
+      return { kind: 'registration', error: message.error.slice(0, 120) };
+    }
+    return { kind: 'ignored' };
+  }
+  if (topic !== topics.reply && topic !== topics.status) return { kind: 'ignored' };
+  if (message.type === 'PONG' && topic === topics.reply) return { kind: 'pong' };
+  const id = toInt(message.id, 0, 2 ** 53 - 1);
+  const method = toInt(message.method, 0, 100_000);
+  if ((method === 6000 || method === 6008) && isPlainObject(message.result) && id !== null) {
+    return { kind: 'push', method, id, result: message.result };
+  }
+  if (topic === topics.reply && id !== null && method !== null && isPlainObject(message.result)) {
+    return { kind: 'reply', id, method, result: message.result };
+  }
+  return { kind: 'ignored' };
+}
+
+const ERROR_TEXT = Object.freeze({
+  1000: 'the access code was not accepted',
+  1001: 'the printer does not know this request',
+  1003: 'the printer rejected the request parameters',
+  1009: 'the printer is busy',
+  1010: 'the printer is not in a state that accepts this',
+  1012: 'the task was not found',
+  1017: 'no USB drive was detected',
+  1021: 'the file does not exist',
+});
+
+function describeError(code) {
+  const text = Object.hasOwn(ERROR_TEXT, code) ? ERROR_TEXT[code] : null;
+  return text ? `${text} (error ${code})` : `the printer returned error ${code}`;
+}
+
+// The camera address must be the printer's own plain-HTTP MJPEG service on port 8080. The raw text is checked,
+// not a normalised copy, so nothing the URL parser would quietly rewrite can slip through.
+function acceptCameraUrl(url, address) {
+  if (typeof url !== 'string' || url.length === 0 || url.length > 300) return null;
+  const prefix = `http://${address}:${CAMERA_PORT}`;
+  if (!url.startsWith(prefix)) return null;
+  const target = url.slice(prefix.length);
+  return /^\/[A-Za-z0-9_./%=&+-]{0,200}(\?[A-Za-z0-9_./%=&+-]{0,100})?$/.test(target) ? url : null;
+}
+return { WS_PORT, CAMERA_PORT, CLIENT_PREFIX, SPACING_MS, PING_INTERVAL_MS, REGISTER_TIMEOUT_MS, REGISTER_ATTEMPTS, FILE_PAGE_SIZE, topicsFor, SERIAL_DISCOVERY_FILTER, serialFromStatusTopic, localFileName, READ_ONLY_REQUESTS, ALLOWED_METHODS, requestPayload, HEATERS, CONTROLLABLE_FANS, CONTROL_REQUESTS, CONTROL_METHODS, controlPayload, registrationPayload, PING_PAYLOAD, parseMessage, classify, describeError, acceptCameraUrl };
+})();
+const __m_mqtt = (() => {
+// A minimal MQTT 3.1.1 codec and client for use over a WebSocket (binary frames, subprotocol "mqtt").
+// Packets: CONNECT, CONNACK, SUBSCRIBE, SUBACK, UNSUBSCRIBE, UNSUBACK, PUBLISH (QoS 0 and 1), PUBACK,
+// PINGREQ, PINGRESP, DISCONNECT. Anything else from the server is a protocol error.
+
+const PacketType = Object.freeze({
+  CONNECT: 1, CONNACK: 2, PUBLISH: 3, PUBACK: 4, SUBSCRIBE: 8, SUBACK: 9,
+  UNSUBSCRIBE: 10, UNSUBACK: 11, PINGREQ: 12, PINGRESP: 13, DISCONNECT: 14,
+});
+
+const DEFAULT_MAX_PACKET_BYTES = 4 * 1024 * 1024;
+const MAX_UNACKED = 10;
+
+class MqttProtocolError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = 'MqttProtocolError';
+  }
+}
+
+const encoder = new TextEncoder();
+const decoder = new TextDecoder('utf-8', { fatal: true });
+
+function utf8String(text) {
+  const bytes = encoder.encode(text);
+  if (bytes.length > 65_535 || text.includes('\u0000')) throw new MqttProtocolError('invalid MQTT string');
+  const out = new Uint8Array(2 + bytes.length);
+  out[0] = bytes.length >> 8;
+  out[1] = bytes.length & 255;
+  out.set(bytes, 2);
+  return out;
+}
+
+function remainingLength(length) {
+  if (length < 0 || length > 268_435_455) throw new MqttProtocolError('packet too large');
+  const out = [];
+  let value = length;
+  do {
+    let digit = value % 128;
+    value = Math.floor(value / 128);
+    if (value > 0) digit |= 0x80;
+    out.push(digit);
+  } while (value > 0);
+  return Uint8Array.from(out);
+}
+
+function concat(parts) {
+  const total = parts.reduce((sum, part) => sum + part.length, 0);
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const part of parts) {
+    out.set(part, offset);
+    offset += part.length;
+  }
+  return out;
+}
+
+function frame(firstByte, parts) {
+  const body = concat(parts);
+  return concat([Uint8Array.of(firstByte), remainingLength(body.length), body]);
+}
+
+const idBytes = (id) => Uint8Array.of(id >> 8, id & 255);
+
+function encodeConnect({ clientId, username, password, keepAlive = 30, cleanSession = true }) {
+  if (password !== undefined && username === undefined) throw new MqttProtocolError('password needs a user name');
+  const flags = (username !== undefined ? 0x80 : 0) | (password !== undefined ? 0x40 : 0) | (cleanSession ? 0x02 : 0);
+  const parts = [utf8String('MQTT'), Uint8Array.of(4, flags, keepAlive >> 8, keepAlive & 255), utf8String(clientId)];
+  if (username !== undefined) parts.push(utf8String(username));
+  if (password !== undefined) parts.push(utf8String(password));
+  return frame(0x10, parts);
+}
+
+function encodeSubscribe(packetId, filters) {
+  const parts = [idBytes(packetId)];
+  for (const { topic, qos } of filters) parts.push(utf8String(topic), Uint8Array.of(qos));
+  return frame(0x82, parts);
+}
+
+function encodeUnsubscribe(packetId, topics) {
+  return frame(0xa2, [idBytes(packetId), ...topics.map(utf8String)]);
+}
+
+function encodePublish(topic, payload, { qos = 0, packetId = 0, retain = false } = {}) {
+  if (/[+#]/.test(topic)) throw new MqttProtocolError('wildcards are not allowed in a topic name');
+  if (qos !== 0 && qos !== 1) throw new MqttProtocolError('only QoS 0 and 1 are supported');
+  const body = typeof payload === 'string' ? encoder.encode(payload) : payload;
+  const parts = [utf8String(topic)];
+  if (qos > 0) parts.push(idBytes(packetId));
+  parts.push(body);
+  return frame(0x30 | (qos << 1) | (retain ? 1 : 0), parts);
+}
+
+const encodePuback = (packetId) => frame(0x40, [idBytes(packetId)]);
+const encodePingreq = () => Uint8Array.of(0xc0, 0);
+const encodeDisconnect = () => Uint8Array.of(0xe0, 0);
+
+// Splits a byte stream into decoded packets. Data may arrive in pieces, or several packets at once.
+class PacketParser {
+  #buffer = new Uint8Array(0);
+  #max;
+
+  constructor({ maxPacketBytes = DEFAULT_MAX_PACKET_BYTES } = {}) {
+    this.#max = maxPacketBytes;
+  }
+
+  feed(chunk) {
+    this.#buffer = this.#buffer.length === 0 ? chunk : concat([this.#buffer, chunk]);
+    const packets = [];
+    for (;;) {
+      const buf = this.#buffer;
+      if (buf.length < 2) break;
+      let length = 0;
+      let multiplier = 1;
+      let index = 1;
+      let complete = false;
+      while (index < buf.length && index <= 4) {
+        const digit = buf[index];
+        index += 1;
+        length += (digit & 127) * multiplier;
+        multiplier *= 128;
+        if ((digit & 128) === 0) {
+          complete = true;
+          break;
+        }
+      }
+      if (!complete) {
+        if (index > 4) throw new MqttProtocolError('malformed remaining length');
+        break;
+      }
+      if (length > this.#max) throw new MqttProtocolError('packet too large');
+      const total = index + length;
+      if (buf.length < total) break;
+      packets.push(decode(buf[0], buf.subarray(index, total)));
+      this.#buffer = buf.subarray(total);
+    }
+    return packets;
+  }
+}
+
+function decode(first, body) {
+  const type = first >> 4;
+  const flags = first & 15;
+  const view = new DataView(body.buffer, body.byteOffset, body.byteLength);
+  switch (type) {
+    case PacketType.CONNACK:
+      if (flags !== 0 || body.length !== 2) throw new MqttProtocolError('malformed CONNACK');
+      return { type, sessionPresent: (body[0] & 1) === 1, returnCode: body[1] };
+    case PacketType.PUBLISH: {
+      const qos = (flags >> 1) & 3;
+      if (qos === 3) throw new MqttProtocolError('invalid QoS');
+      if (qos === 2) throw new MqttProtocolError('QoS 2 is not supported');
+      if (body.length < 2) throw new MqttProtocolError('malformed PUBLISH');
+      const topicLength = view.getUint16(0);
+      let offset = 2 + topicLength;
+      if (offset > body.length) throw new MqttProtocolError('malformed PUBLISH');
+      let topic;
+      try {
+        topic = decoder.decode(body.subarray(2, offset));
+      } catch {
+        throw new MqttProtocolError('topic is not valid UTF-8');
+      }
+      let packetId = 0;
+      if (qos > 0) {
+        if (offset + 2 > body.length) throw new MqttProtocolError('malformed PUBLISH');
+        packetId = view.getUint16(offset);
+        offset += 2;
+      }
+      return { type, qos, retain: (flags & 1) === 1, dup: (flags & 8) !== 0, topic, packetId, payload: body.slice(offset) };
+    }
+    case PacketType.PUBACK:
+    case PacketType.UNSUBACK:
+      if (flags !== 0 || body.length !== 2) throw new MqttProtocolError('malformed acknowledgement');
+      return { type, packetId: view.getUint16(0) };
+    case PacketType.SUBACK: {
+      if (flags !== 0 || body.length < 3) throw new MqttProtocolError('malformed SUBACK');
+      const codes = Array.from(body.subarray(2));
+      if (codes.some((code) => code > 2 && code !== 0x80)) throw new MqttProtocolError('invalid SUBACK code');
+      return { type, packetId: view.getUint16(0), codes };
+    }
+    case PacketType.PINGRESP:
+      if (flags !== 0 || body.length !== 0) throw new MqttProtocolError('malformed PINGRESP');
+      return { type };
+    default:
+      throw new MqttProtocolError(`unexpected packet type ${type} from the server`);
+  }
+}
+
+class MqttError extends Error {
+  constructor(kind, message, detail = {}) {
+    super(message);
+    this.name = 'MqttError';
+    this.kind = kind; // 'refused' | 'closed' | 'protocol' | 'timeout' | 'overflow'
+    Object.assign(this, detail);
+  }
+}
+
+// The client owns one WebSocket-like object: { send(bytes), close(code), onopen, onmessage, onerror, onclose, binaryType }.
+class MqttClient {
+  #socket;
+  #now;
+  #parser = new PacketParser();
+  #state = 'connecting';
+  #keepAlive = 30;
+  #nextId = 1;
+  #pending = new Map(); // packet id -> { resolve, reject, kind }
+  #connect = null;
+  #lastSent = 0;
+  #pingSentAt = 0;
+  onmessage = () => {};
+  onclose = () => {};
+
+  constructor({ socket, now = () => Date.now() }) {
+    this.#socket = socket;
+    this.#now = now;
+  }
+
+  get state() {
+    return this.#state;
+  }
+
+  // Resolves when the broker accepts the connection (CONNACK 0).
+  start({ clientId, username, password, keepAlive = 30 }) {
+    this.#keepAlive = keepAlive;
+    const socket = this.#socket;
+    socket.binaryType = 'arraybuffer';
+    socket.onopen = () => {
+      this.#state = 'handshake';
+      this.#write(encodeConnect({ clientId, username, password, keepAlive }));
+    };
+    socket.onmessage = (event) => this.#receive(event.data);
+    socket.onerror = () => {};
+    socket.onclose = (event) => this.#shutdown(new MqttError('closed', 'The connection was closed.', { code: event?.code ?? 0 }));
+    return new Promise((resolve, reject) => {
+      this.#connect = { resolve, reject };
+    });
+  }
+
+  #write(bytes) {
+    try {
+      this.#socket.send(bytes);
+      this.#lastSent = this.#now();
+    } catch {
+      this.#shutdown(new MqttError('closed', 'The connection could not be written to.'));
+    }
+  }
+
+  #receive(data) {
+    if (this.#state === 'closed') return;
+    if (!(data instanceof ArrayBuffer)) {
+      this.#fail(new MqttError('protocol', 'The printer sent a text frame instead of MQTT data.'));
+      return;
+    }
+    let packets;
+    try {
+      packets = this.#parser.feed(new Uint8Array(data));
+    } catch (error) {
+      this.#fail(new MqttError('protocol', error.message));
+      return;
+    }
+    for (const packet of packets) {
+      if (this.#state === 'closed') return;
+      this.#handle(packet);
+    }
+  }
+
+  #handle(packet) {
+    switch (packet.type) {
+      case PacketType.CONNACK:
+        if (this.#state !== 'handshake' || !this.#connect) {
+          this.#fail(new MqttError('protocol', 'Unexpected CONNACK.'));
+        } else if (packet.returnCode === 0) {
+          this.#state = 'connected';
+          const { resolve } = this.#connect;
+          this.#connect = null;
+          resolve();
+        } else {
+          this.#fail(new MqttError('refused', 'The broker refused the connection.', { code: packet.returnCode }));
+        }
+        break;
+      case PacketType.PINGRESP:
+        this.#pingSentAt = 0;
+        break;
+      case PacketType.PUBACK:
+      case PacketType.SUBACK:
+      case PacketType.UNSUBACK: {
+        const wanted = { [PacketType.PUBACK]: 'publish', [PacketType.SUBACK]: 'subscribe', [PacketType.UNSUBACK]: 'unsubscribe' }[packet.type];
+        const entry = this.#pending.get(packet.packetId);
+        if (!entry || entry.kind !== wanted) break;
+        this.#pending.delete(packet.packetId);
+        entry.resolve(packet.codes ?? true);
+        break;
+      }
+      case PacketType.PUBLISH:
+        if (this.#state !== 'connected') {
+          this.#fail(new MqttError('protocol', 'Unexpected PUBLISH.'));
+          break;
+        }
+        if (packet.qos === 1) this.#write(encodePuback(packet.packetId));
+        this.onmessage({ topic: packet.topic, payload: packet.payload, qos: packet.qos, retain: packet.retain, dup: packet.dup });
+        break;
+      default:
+        this.#fail(new MqttError('protocol', 'Unexpected packet.'));
+    }
+  }
+
+  #allocate(kind) {
+    if (this.#pending.size >= MAX_UNACKED) throw new MqttError('overflow', 'The printer stopped acknowledging MQTT messages.');
+    for (let i = 0; i < 65_535; i += 1) {
+      const id = this.#nextId;
+      this.#nextId = this.#nextId === 65_535 ? 1 : this.#nextId + 1;
+      if (!this.#pending.has(id)) return { id, promise: new Promise((resolve, reject) => this.#pending.set(id, { resolve, reject, kind })) };
+    }
+    throw new MqttError('overflow', 'No free packet id.');
+  }
+
+  #ensureConnected() {
+    if (this.#state !== 'connected') throw new MqttError('closed', 'Not connected.');
+  }
+
+  subscribe(filters) {
+    this.#ensureConnected();
+    const { id, promise } = this.#allocate('subscribe');
+    this.#write(encodeSubscribe(id, filters));
+    return promise;
+  }
+
+  unsubscribe(topics) {
+    this.#ensureConnected();
+    const { id, promise } = this.#allocate('unsubscribe');
+    this.#write(encodeUnsubscribe(id, topics));
+    return promise;
+  }
+
+  // QoS 0 resolves once written; QoS 1 resolves when the broker acknowledges it.
+  publish(topic, payload, qos = 0) {
+    this.#ensureConnected();
+    if (qos === 0) {
+      this.#write(encodePublish(topic, payload, { qos: 0 }));
+      return Promise.resolve(true);
+    }
+    const { id, promise } = this.#allocate('publish');
+    this.#write(encodePublish(topic, payload, { qos: 1, packetId: id }));
+    return promise;
+  }
+
+  // Sends PINGREQ when nothing was sent for half the keepalive period; reports a missing PINGRESP.
+  tick() {
+    if (this.#state !== 'connected') return;
+    const now = this.#now();
+    if (this.#pingSentAt !== 0 && now - this.#pingSentAt > this.#keepAlive * 1000) {
+      this.#fail(new MqttError('timeout', 'The broker did not answer a ping.'));
+    } else if (this.#pingSentAt === 0 && now - this.#lastSent >= this.#keepAlive * 500) {
+      this.#pingSentAt = now;
+      this.#write(encodePingreq());
+    }
+  }
+
+  // A clean goodbye: DISCONNECT, then close the socket. Safe to call more than once.
+  disconnect() {
+    if (this.#state === 'closed') return;
+    if (this.#state === 'connected') {
+      try {
+        this.#socket.send(encodeDisconnect());
+      } catch {
+        // the socket is already gone
+      }
+    }
+    this.#shutdown(new MqttError('closed', 'Disconnected.', { local: true }), 1000);
+  }
+
+  // Browsers only allow close codes 1000 and 3000-4999 from a page.
+  #fail(error) {
+    this.#shutdown(error, 1000);
+  }
+
+  #shutdown(error, closeCode) {
+    if (this.#state === 'closed') return;
+    this.#state = 'closed';
+    if (closeCode !== undefined) {
+      try {
+        this.#socket.close(closeCode);
+      } catch {
+        // already closed
+      }
+    }
+    this.#socket.onopen = null;
+    this.#socket.onmessage = null;
+    this.#socket.onerror = null;
+    this.#socket.onclose = null;
+    if (this.#connect) {
+      this.#connect.reject(error);
+      this.#connect = null;
+    }
+    for (const entry of this.#pending.values()) entry.reject(error);
+    this.#pending.clear();
+    this.onclose(error);
+  }
+}
+return { PacketType, DEFAULT_MAX_PACKET_BYTES, MAX_UNACKED, MqttProtocolError, encodeConnect, encodeSubscribe, encodeUnsubscribe, encodePublish, encodePuback, encodePingreq, encodeDisconnect, PacketParser, MqttError, MqttClient };
+})();
+const __m_status = (() => {
+const { cleanText, isPlainObject, mergeDelta, toHexColor, toInt, toNumber, toSwitch } = __m_util;
+// The printer's state as the page keeps it: merged status, Canvas, lists, and the view model built from them.
+
+
+const MACHINE_STATES = Object.freeze({
+  '-1': 'Offline', 0: 'Starting up', 1: 'Idle', 2: 'Printing', 3: 'Loading filament', 4: 'Unloading filament',
+  5: 'Bed leveling', 6: 'Temperature calibration', 7: 'Resonance test', 8: 'Self-check', 9: 'Updating',
+  10: 'Homing', 11: 'Receiving a file', 12: 'Making a time-lapse video', 13: 'External filament operation',
+  14: 'Emergency stop', 15: 'Recovering after a power loss', 16: 'Updating a component', 17: 'Foreign object check',
+});
+
+const SUBSTATES = Object.freeze({
+  1041: 'Waiting: room too cold', 1045: 'Heating the nozzle', 1405: 'Heating the bed', 1096: 'Cooling the nozzle',
+  1906: 'Cooling the bed', 1133: 'Heating the nozzle', 1134: 'Insert the filament by hand', 1135: 'Gripping the filament',
+  1136: 'Filament gripped', 1143: 'Cutting the filament', 1144: 'Ejecting the filament', 1145: 'Filament ejected',
+  1150: 'Canvas load: starting', 1151: 'Canvas load: heating', 1152: 'Canvas load: insert the filament',
+  1153: 'Canvas load: cutting', 1154: 'Canvas load: drawing in', 1155: 'Canvas load: pushing', 1156: 'Canvas load: flushing',
+  1157: 'Canvas load: done', 1158: 'Canvas load: failed', 1160: 'Canvas unload: starting', 1161: 'Canvas unload: heating',
+  1162: 'Canvas unload: checking', 1163: 'Canvas unload: cutting', 1164: 'Canvas unload: drawing back',
+  1165: 'Canvas unload: done', 1166: 'Canvas unload: failed',
+  2075: 'Printing', 2077: 'Finished', 2401: 'Resuming', 2402: 'Resuming', 2405: 'Recovering after a power loss',
+  2406: 'Recovered after a power loss', 2501: 'Pausing', 2502: 'Paused', 2503: 'Stopping', 2504: 'Stopped',
+  2505: 'Paused: filament problem', 2801: 'Homing', 2802: 'Homing', 2901: 'Leveling the bed', 2902: 'Leveling the bed',
+  3000: 'Receiving a file', 3001: 'File received', 3020: 'Making a time-lapse video', 3021: 'Time-lapse video ready',
+  3022: 'Time-lapse video failed', 3046: 'Foreign object detected',
+});
+
+const FAULTS = Object.freeze({
+  101: 'Bed heating failed', 102: 'Bed temperature sensor disconnected', 103: 'Nozzle heating failed',
+  104: 'Nozzle temperature sensor disconnected', 105: 'Nozzle temperature sensor shorted', 106: 'Bed temperature sensor shorted',
+  107: 'Nozzle overheat protection', 108: 'Bed overheat protection', 109: 'Filament ran out (external spool)',
+  205: 'Chamber temperature sensor disconnected', 206: 'Chamber temperature sensor shorted', 302: 'X motor error',
+  303: 'Y motor error', 304: 'Z homing failed', 401: 'Accelerometer error', 502: 'Bed tilt or leveling sensor problem',
+  605: 'Pressure sensor data error', 701: 'Mainboard fan error', 702: 'Heat-break fan error', 703: 'Model fan error',
+  705: 'Auxiliary fan error', 706: 'Case fan error', 707: 'Tool head front cover detached', 708: 'Cutter handle not released',
+  709: 'Filament cut failed', 801: 'Extruder communication error', 802: 'Leveling sensor communication error',
+  803: 'Critical system error', 901: 'Chamber too hot', 902: 'Chamber overheat protection',
+  903: 'Mainboard driver overheat protection', 904: 'USB storage full', 905: 'USB read error', 906: 'Update failed',
+  907: 'Chamber too hot: print paused', 1101: 'Exhaust vent failed to open', 1102: 'Exhaust vent failed to close',
+  1103: 'X motor driver error', 1104: 'Y motor driver error', 1105: 'Z motor driver error', 1106: 'Extruder motor driver error',
+  1202: 'Canvas: filament ran out', 1203: 'Canvas: filament feed failed (tangled)', 1204: 'Canvas: filament feed failed (PTFE tube)',
+  1205: 'Extrusion failed (clogged)', 1206: 'Extrusion failed (tangled)', 1207: 'Extrusion failed (tangled or clogged)',
+  1208: 'Filament unload failed (clogged)', 1209: 'Filament unload failed (Canvas jam)', 1210: 'Canvas communication error',
+  1211: 'Canvas: filament ran out', 1212: 'Canvas preload failed', 1220: 'Extruder error', 1231: 'Filament cut failed',
+  1232: 'Cutter handle not released', 1241: 'Filament loading error', 1242: 'Filament unload failed', 1243: 'Extrusion failed',
+  1251: 'Extrusion failed', 1252: 'Filament unload failed', 1261: 'Tool head front cover detached',
+  1262: 'Cutter handle not released', 1263: 'Extrusion failed', 1264: 'Extrusion failed', 1265: 'Extrusion failed',
+  1266: 'Abnormal filament signal at the tool head', 1267: 'No filament detected at the tool head', 1300: 'Print file unavailable',
+  1301: 'Spaghetti detected', 1302: 'Foreign object detected', 1303: 'Foreign-object area setting failed',
+  1304: 'Foreign-object area reset failed',
+});
+
+const TRAY_STATES = Object.freeze({ 0: 'Empty', 1: 'Pre-loaded', 2: 'Loaded' });
+const SPEED_MODES = Object.freeze([['Silent', 50], ['Balanced', 100], ['Sport', 130], ['Ludicrous', 160]]);
+const FANS = Object.freeze([['fan', 'Model fan'], ['aux_fan', 'Auxiliary fan'], ['box_fan', 'Case fan']]);
+const INTERNAL_FANS = Object.freeze([['heater_fan', 'Heat-break fan'], ['controller_fan', 'Mainboard fan']]);
+const LIMITS = Object.freeze({ units: 4, trays: 8, files: 200, history: 100, tools: 16, faults: 16, details: 50 });
+
+function describeState(state, sub) {
+  const main = Object.hasOwn(MACHINE_STATES, state) ? MACHINE_STATES[state] : `Unknown state (${state})`;
+  const detail = Object.hasOwn(SUBSTATES, sub) ? SUBSTATES[sub] : null;
+  if (state === 2) return detail ?? 'Printing';
+  return detail ? `${main}: ${detail}` : main;
+}
+
+// idle | printing | paused | finished | stopped | busy | offline | error
+function stateKind(state, sub) {
+  if (state === 1) return 'idle';
+  if (state === 14) return 'error';
+  if (state === 0 || state === -1) return 'offline';
+  if (state === 2) {
+    if (sub === 2077) return 'finished';
+    if (sub === 2502 || sub === 2505) return 'paused';
+    if (sub === 2503 || sub === 2504) return 'stopped';
+    return 'printing';
+  }
+  return 'busy';
+}
+
+function describeFault(code) {
+  return Object.hasOwn(FAULTS, code) ? FAULTS[code] : `Printer fault ${code}`;
+}
+
+// The file list in numbers: `total` is how many entries the printer says its list holds, `bytes` adds up the sizes of
+// the entries read so far. It describes the list only (it is not the storage capacity or the free space), and it is
+// partial while pages are still to be read (`more`) or while some entries carry no size (`missing`).
+function summarizeFiles(files) {
+  if (!files) return null;
+  let bytes = 0;
+  let missing = 0;
+  for (const entry of files.entries) {
+    if (entry.size === null) missing += 1;
+    else bytes += entry.size;
+  }
+  return { total: files.total, loaded: files.entries.length, bytes, more: files.more, missing };
+}
+
+function percent(speed) {
+  const value = toNumber(speed, 0, 1000);
+  return value === null ? null : Math.max(0, Math.min(100, Math.round((value * 100) / 255)));
+}
+
+function parseTray(raw) {
+  if (!isPlainObject(raw)) return null;
+  const id = toInt(raw.tray_id, 0, 15);
+  if (id === null) return null;
+  const color = toHexColor(raw.filament_color);
+  const material = cleanText(raw.filament_type, 32);
+  const status = toInt(raw.status, 0, 9);
+  return {
+    id,
+    state: status !== null && Object.hasOwn(TRAY_STATES, status) ? TRAY_STATES[status] : 'Unknown',
+    loaded: status === 2,
+    material,
+    name: cleanText(raw.filament_name, 48),
+    brand: cleanText(raw.brand, 48),
+    color,
+    minTemp: toNumber(raw.min_nozzle_temp, 0, 500),
+    maxTemp: toNumber(raw.max_nozzle_temp, 0, 500),
+    // The touchscreen marks a tray whose parameters are missing or invalid with a "?" (matrix row 18).
+    needsSetup: material === '' || color === null,
+  };
+}
+
+function parseCanvas(info) {
+  if (!isPlainObject(info) || !Array.isArray(info.canvas_list)) return null;
+  const units = [];
+  for (const unit of info.canvas_list.slice(0, LIMITS.units)) {
+    if (!isPlainObject(unit)) continue;
+    const id = toInt(unit.canvas_id, 0, 15);
+    if (id === null) continue;
+    const trays = (Array.isArray(unit.tray_list) ? unit.tray_list.slice(0, LIMITS.trays) : []).map(parseTray).filter(Boolean);
+    units.push({ id, connected: toSwitch(unit.connected) !== false, trays });
+  }
+  return {
+    units,
+    activeCanvas: toInt(info.active_canvas_id, -1, 15),
+    activeTray: toInt(info.active_tray_id, -1, 15),
+    autoRefill: toSwitch(info.auto_refill),
+  };
+}
+
+function parseFault(code) {
+  return { code, label: describeFault(code) };
+}
+
+function parseFaults(status) {
+  const codes = new Set();
+  const machine = isPlainObject(status.machine_status) ? status.machine_status : {};
+  if (Array.isArray(machine.exception_status)) {
+    for (const item of machine.exception_status.slice(0, LIMITS.faults * 2)) {
+      const code = toInt(item, 1, 99_999);
+      if (code !== null) codes.add(code);
+    }
+  }
+  const reported = isPlainObject(status.exception) && isPlainObject(status.exception.exception_code) ? status.exception.exception_code : {};
+  for (const key of Object.keys(reported).slice(0, LIMITS.faults * 2)) {
+    if (/^[0-9]{1,5}$/.test(key) && Number(key) > 0) codes.add(Number(key));
+  }
+  return [...codes].sort((a, b) => a - b).slice(0, LIMITS.faults).map(parseFault);
+}
+
+function parseColorMap(raw) {
+  if (!Array.isArray(raw)) return [];
+  const tools = [];
+  for (const row of raw.slice(0, LIMITS.tools)) {
+    if (!isPlainObject(row)) continue;
+    const tool = typeof row.t === 'string' && /^[0-9]{1,2}$/.test(row.t) ? Number(row.t) : toInt(row.t, 0, 31);
+    if (tool === null) continue;
+    tools.push({ tool, name: cleanText(row.name, 32), color: toHexColor(row.color) });
+  }
+  return tools;
+}
+
+function parseFileEntry(raw) {
+  if (!isPlainObject(raw) || typeof raw.filename !== 'string') return null;
+  const name = cleanText(raw.filename, 240);
+  if (name === '' || raw.filename.length > 240) return null;
+  return {
+    name,
+    rawName: raw.filename,
+    folder: raw.type === 'folder',
+    size: toInt(raw.size, 0, 2 ** 53 - 1),
+    created: toInt(raw.create_time, 0, 2 ** 53 - 1),
+    layers: toInt(raw.layer, 0, 10_000_000),
+    printSeconds: toInt(raw.print_time, 0, 100_000_000),
+    tools: parseColorMap(raw.color_map),
+  };
+}
+
+const TASK_ID = /^[A-Za-z0-9_-]{1,80}$/;
+
+function parseHistoryRow(raw) {
+  if (!isPlainObject(raw)) return null;
+  const task = raw.task_id;
+  const id = Number.isSafeInteger(task) && task >= 0 ? String(task) : (typeof task === 'string' && TASK_ID.test(task) ? task : null);
+  if (id === null) return null;
+  return {
+    id,
+    name: cleanText(raw.task_name, 120),
+    began: toInt(raw.begin_time, 0, 2 ** 53 - 1),
+    ended: toInt(raw.end_time, 0, 2 ** 53 - 1),
+    status: toInt(raw.task_status, 0, 99),
+    timelapse: toInt(raw.time_lapse_video_status, 0, 99),
+  };
+}
+
+class StatusStore {
+  constructor() {
+    this.reset();
+  }
+
+  reset() {
+    this.status = null; // the merged 1002 result
+    this.canvasInfo = null;
+    this.attributes = null;
+    this.externalSpool = null;
+    this.files = null;
+    this.details = new Map();
+    this.history = null;
+    this.errors = {}; // per data kind: text when the last read failed
+    this.fullAt = 0;
+    this.statusAt = 0;
+  }
+
+  hasStatus() {
+    return this.status !== null;
+  }
+
+  // A full 1002 reply. It must carry an integer machine state, otherwise it is not a status at all.
+  applyFull(result, at) {
+    const machine = isPlainObject(result.machine_status) ? result.machine_status : null;
+    if (!machine || toInt(machine.status, -1, 99) === null) return false;
+    const fresh = JSON.parse(JSON.stringify(result));
+    delete fresh.error_code;
+    if (isPlainObject(fresh.canvas_info)) this.canvasInfo = fresh.canvas_info;
+    delete fresh.canvas_info;
+    this.status = fresh;
+    this.fullAt = at;
+    this.statusAt = at;
+    return true;
+  }
+
+  applyDelta(result, at) {
+    if (this.status === null) return false;
+    const { canvas_info: canvas, ...rest } = result;
+    mergeDelta(this.status, rest);
+    if (isPlainObject(canvas)) this.canvasInfo = mergeDelta(isPlainObject(this.canvasInfo) ? this.canvasInfo : {}, canvas);
+    this.statusAt = at;
+    return true;
+  }
+
+  applyCanvas(result) {
+    if (!isPlainObject(result.canvas_info)) return false;
+    this.canvasInfo = JSON.parse(JSON.stringify(result.canvas_info));
+    return true;
+  }
+
+  // The serial number and the address in these replies are never kept.
+  applyAttributes(result) {
+    const incoming = JSON.parse(JSON.stringify(result));
+    delete incoming.sn;
+    delete incoming.ip;
+    delete incoming.error_code;
+    this.attributes = mergeDelta(isPlainObject(this.attributes) ? this.attributes : {}, incoming);
+    return true;
+  }
+
+  applyExternalSpool(result) {
+    const info = isPlainObject(result.mono_filament_info) ? result.mono_filament_info : result;
+    this.externalSpool = {
+      brand: cleanText(info.brand, 48),
+      name: cleanText(info.filament_name, 48),
+      material: cleanText(info.filament_type, 32),
+      color: toHexColor(info.filament_color),
+      minTemp: toNumber(info.min_nozzle_temp, 0, 500),
+      maxTemp: toNumber(info.max_nozzle_temp, 0, 500),
+    };
+    return true;
+  }
+
+  applyFiles(offset, result) {
+    if (!Array.isArray(result.file_list)) return false;
+    const entries = result.file_list.slice(0, LIMITS.files).map(parseFileEntry).filter((entry) => entry && !entry.folder);
+    const total = toInt(result.total, 0, 10_000_000);
+    const previous = offset > 0 && this.files ? this.files.entries : [];
+    const seen = new Set(previous.map((entry) => entry.rawName));
+    const merged = [...previous, ...entries.filter((entry) => !seen.has(entry.rawName))].slice(0, LIMITS.files * 5);
+    this.files = { entries: merged, total: total ?? merged.length, nextOffset: offset + result.file_list.length, more: total !== null ? offset + result.file_list.length < total : false };
+    return true;
+  }
+
+  applyFileDetail(name, result) {
+    const entry = parseFileEntry({ ...result, filename: typeof result.filename === 'string' ? result.filename : name });
+    if (!entry) return false;
+    if (this.details.size >= LIMITS.details) this.details.delete(this.details.keys().next().value);
+    this.details.set(name, entry);
+    return true;
+  }
+
+  applyHistory(result) {
+    if (!Array.isArray(result.history_task_list)) return false;
+    const rows = result.history_task_list.slice(0, 1000).map(parseHistoryRow).filter(Boolean);
+    rows.sort((a, b) => (b.began ?? 0) - (a.began ?? 0));
+    this.history = rows.slice(0, LIMITS.history);
+    return true;
+  }
+
+  setError(kind, text) {
+    if (text) this.errors[kind] = text;
+    else delete this.errors[kind];
+  }
+
+  // The data the page shows, as plain values. Missing or invalid fields are null, never an old value.
+  view() {
+    const status = this.status;
+    if (status === null) return null;
+    const machine = isPlainObject(status.machine_status) ? status.machine_status : {};
+    const job = isPlainObject(status.print_status) ? status.print_status : {};
+    const state = toInt(machine.status, -1, 99);
+    const sub = toInt(machine.sub_status, 0, 99_999);
+    const motion = isPlainObject(status.gcode_move) ? status.gcode_move : (isPlainObject(status.gcode_move_inf) ? status.gcode_move_inf : {});
+    const head = isPlainObject(status.tool_head) ? status.tool_head : (isPlainObject(status.toolhead) ? status.toolhead : {});
+    const external = isPlainObject(status.external_device) ? status.external_device : {};
+    const fans = isPlainObject(status.fans) ? status.fans : {};
+    const printing = state === 2;
+    const progress = toNumber(machine.progress, 0, 100);
+    const heat = (key, min, max) => {
+      const device = isPlainObject(status[key]) ? status[key] : null;
+      return device ? { current: toNumber(device.temperature, min, max), target: toNumber(device.target, min, max) } : null;
+    };
+    const fanView = ([key, label]) => {
+      const fan = isPlainObject(fans[key]) ? fans[key] : null;
+      return fan ? { key, label, percent: percent(fan.speed) } : null;
+    };
+    const mode = toInt(motion.speed_mode, 0, 3);
+    const moveSpeed = toNumber(motion.speed, 0, 100_000);
+    const homed = typeof head.homed_axes === 'string' ? [...'xyz'].filter((axis) => cleanText(head.homed_axes, 8).toLowerCase().includes(axis)).join('') : null;
+    return {
+      stateCode: state,
+      subCode: sub,
+      stateLabel: state === null ? 'Unknown' : describeState(state, sub),
+      kind: state === null ? 'offline' : stateKind(state, sub),
+      job: {
+        active: printing,
+        fileName: printing ? cleanText(job.filename, 240) : '',
+        // The raw name, only when cleaning changed nothing: it is what a file-detail request may carry.
+        requestName: printing && typeof job.filename === 'string' && cleanText(job.filename, 240) === job.filename ? job.filename : '',
+        progress: printing ? progress : null,
+        layer: printing ? toInt(job.current_layer, 0, 10_000_000) : null,
+        totalLayers: printing ? toInt(job.total_layer, 0, 10_000_000) : null,
+        elapsed: printing ? toInt(job.print_duration, 0, 100_000_000) : null,
+        remaining: printing ? toInt(job.remaining_time_sec, 0, 100_000_000) : null,
+      },
+      temps: { nozzle: heat('extruder', -50, 500), bed: heat('heater_bed', -50, 250), chamber: heat('ztemperature_sensor', -50, 250) },
+      fans: FANS.map(fanView).filter(Boolean),
+      internalFans: INTERNAL_FANS.map(fanView).filter(Boolean),
+      light: isPlainObject(status.led) ? toSwitch(status.led.status) : null,
+      speed: {
+        mode,
+        label: mode === null ? null : SPEED_MODES[mode][0],
+        factor: mode === null ? null : SPEED_MODES[mode][1],
+        moveSpeedMmS: moveSpeed === null ? null : Math.round((moveSpeed / 60) * 10) / 10,
+      },
+      position: { x: toNumber(motion.x, -10_000, 10_000), y: toNumber(motion.y, -10_000, 10_000), z: toNumber(motion.z, -10_000, 10_000) },
+      homed,
+      usb: toSwitch(external.u_disk),
+      camera: toSwitch(external.camera),
+      canvasPresent: typeof external.type === 'string' ? external.type !== '' && external.type !== '0' : null,
+      filamentDetected: isPlainObject(status.extruder) ? toSwitch(status.extruder.filament_detected) : null,
+      faults: parseFaults(status),
+      canvas: parseCanvas(this.canvasInfo),
+    };
+  }
+
+  attributesView() {
+    const raw = this.attributes;
+    if (!isPlainObject(raw)) return null;
+    const versions = isPlainObject(raw.software_version) ? raw.software_version : {};
+    return {
+      name: cleanText(raw.hostname, 80),
+      model: cleanText(raw.machine_model, 80),
+      firmware: cleanText(versions.ota_version, 40),
+    };
+  }
+}
+return { SPEED_MODES, describeState, stateKind, describeFault, summarizeFiles, StatusStore };
+})();
+const __m_controls = (() => {
+const { CONTROL_REQUESTS, CONTROLLABLE_FANS, HEATERS } = __m_protocol;
+const { SPEED_MODES } = __m_status;
+const { DASH, formatTemperature } = __m_util;
+// What each command means to the user, when it may be sent, and what the printer's status must show afterwards.
+// Pure functions of the status view (status.js): nothing here talks to the printer or to the page. The state
+// rules are the audited plugin's (device.py execute_control and telemetry.py _status_view / run_action).
+
+
+
+
+const STOP_WORD = 'STOP';
+
+// What has been seen on the real printer. A command is 'verified' only when the printer itself has been seen to carry it
+// out, and its note says what was tried and observed; the notes claim nothing more.
+const HARDWARE = Object.freeze({
+  light: 'verified', fan: 'verified', temperature: 'verified', speed: 'unverified', pause: 'unverified', resume: 'unverified', stop: 'unverified',
+});
+
+const NOT_VERIFIED = "Not verified on a real printer yet. Keep the printer's touchscreen within reach.";
+const HARDWARE_NOTE = Object.freeze({
+  light: 'Verified on this printer: the chamber light switched on and off, from this page and from the OrcaSlicer plugin.',
+  fan: 'Verified on this printer while idle: the model, auxiliary and case fans were each set to 50% and to 0 from this page; the page showed 50%, the touchscreen agreed and the fans ran.',
+  temperature: 'Verified on this printer while idle: the nozzle target was set to 100\u00B0C and to 0, and the bed target to 40\u00B0C and to 0, from this page; the page and the touchscreen agreed.',
+  speed: NOT_VERIFIED,
+  pause: NOT_VERIFIED,
+  resume: NOT_VERIFIED,
+  stop: NOT_VERIFIED,
+});
+
+// Light, fans and heaters work while the printer is idle or in any print state; the rest need a print of the right kind.
+const SETTINGS_STATES = Object.freeze([1, 2]);
+const PRINT_SUBSTATES = Object.freeze({ speed: [2075], pause: [2075], resume: [2502, 2505], stop: [2075, 2502, 2505] });
+const NEEDS = Object.freeze({
+  speed: 'Changing the speed mode needs a running print',
+  pause: 'Pause needs a running print',
+  resume: 'Resume needs a paused print',
+  stop: 'Stop needs a running or paused print',
+});
+// What the printer's status shows once each print command has taken effect.
+const AFTER = Object.freeze({ pause: [2501, 2502], resume: [2401, 2402, 2075], stop: [2503, 2504] });
+
+const heaterOf = (view, key) => (key === 'extruder' ? view.temps.nozzle : view.temps.bed);
+const fanOf = (view, key) => view.fans.find((fan) => fan.key === key) ?? null;
+const onOff = (value) => (value === null ? 'unknown' : (value ? 'on' : 'off'));
+const degrees = (value) => formatTemperature(value);
+
+// Why a command cannot be sent now, or null. `args` is what the user chose; without it the question is only
+// whether the command could be offered at all.
+function refusal(name, args, view) {
+  if (!view) return 'The printer has not reported its state yet.';
+  const where = `The printer reports "${view.stateLabel}".`;
+  switch (name) {
+    case 'light':
+      if (!SETTINGS_STATES.includes(view.stateCode)) return `${where} It does not accept this now.`;
+      return args && view.light === args.on ? `The light is already ${onOff(args.on)}.` : null;
+    case 'fan': {
+      if (!SETTINGS_STATES.includes(view.stateCode)) return `${where} It does not accept this now.`;
+      const fan = args ? fanOf(view, args.fan) : view.fans[0];
+      if (!fan) return 'The printer did not report that fan.';
+      return args && fan.percent === args.percent ? `The ${CONTROLLABLE_FANS[args.fan]} is already at ${args.percent}%.` : null;
+    }
+    case 'temperature': {
+      if (!SETTINGS_STATES.includes(view.stateCode)) return `${where} It does not accept this now.`;
+      const heater = args ? heaterOf(view, args.heater) : (view.temps.nozzle ?? view.temps.bed);
+      if (!heater) return 'The printer did not report that heater.';
+      return args && heater.target === args.target ? `The ${HEATERS[args.heater].label} target is already ${args.target}\u00B0C.` : null;
+    }
+    case 'speed':
+    case 'pause':
+    case 'resume':
+    case 'stop':
+      if (view.stateCode !== 2 || !view.job.active) return `${NEEDS[name]}. ${where}`;
+      if (view.job.fileName === '') return "The printer did not report the print's file name.";
+      if (!PRINT_SUBSTATES[name].includes(view.subCode)) return `${NEEDS[name]}. ${where}`;
+      return name === 'speed' && args && view.speed.mode === args.mode ? `The speed mode is already ${SPEED_MODES[args.mode][0]}.` : null;
+    default:
+      return 'That command does not exist.';
+  }
+}
+
+// For every command: { ok, why }, which the page uses to enable or disable its buttons.
+function availability(view) {
+  const result = {};
+  for (const name of Object.keys(CONTROL_REQUESTS)) {
+    const why = refusal(name, null, view);
+    result[name] = { ok: why === null, why: why ?? '' };
+  }
+  return result;
+}
+
+// A print command is tied to the job it was prepared for: if the file changed, or the elapsed time went
+// backwards (a new print), the confirmation is void.
+function captureGuard(name, view) {
+  if (!view || !Object.hasOwn(PRINT_SUBSTATES, name)) return null;
+  return { fileName: view.job.fileName, elapsed: view.job.elapsed };
+}
+
+function guardRefusal(guard, view) {
+  if (guard === null) return null;
+  if (view.job.fileName !== guard.fileName) return 'The print is no longer the one this was prepared for.';
+  if (guard.elapsed !== null && (view.job.elapsed === null || view.job.elapsed < guard.elapsed)) return 'The print has restarted since this was prepared.';
+  return null;
+}
+
+function jobLines(view) {
+  const job = view.job;
+  const lines = [`Print: ${job.fileName || DASH}`];
+  const bits = [];
+  if (job.progress !== null) bits.push(`${Math.round(job.progress)}%`);
+  if (job.layer !== null) bits.push(job.totalLayers === null ? `layer ${job.layer}` : `layer ${job.layer} of ${job.totalLayers}`);
+  bits.push(`state: ${view.stateLabel}`);
+  lines.push(bits.join(', '));
+  return lines;
+}
+
+// The words of the confirmation box: a title, the facts as the printer reports them now, a warning, the word to
+// type (only for Stop) and the exact request.
+function describe(name, args, view) {
+  if (typeof name !== 'string' || !Object.hasOwn(CONTROL_REQUESTS, name)) throw new Error('command not allowed');
+  const entry = CONTROL_REQUESTS[name];
+  const params = entry.params(args);
+  // A fan's parameter is on the printer's own 0 to 255 scale, which the page never shows: its request line says percent.
+  const request = name === 'fan'
+    ? `Method ${entry.method}, ${CONTROLLABLE_FANS[args.fan]} ${args.percent}%`
+    : `Method ${entry.method}, parameters ${JSON.stringify(params)}`;
+  const base = { name, request, hardware: HARDWARE[name], hardwareNote: HARDWARE_NOTE[name], typedWord: '', warning: '' };
+  switch (name) {
+    case 'light':
+      return { ...base, title: `Turn the chamber light ${onOff(args.on)}`, lines: [`The printer reports the light ${onOff(view.light)}.`] };
+    case 'fan': {
+      const fan = fanOf(view, args.fan);
+      const now = fan && fan.percent !== null ? `${fan.percent}%` : 'not reported';
+      return {
+        ...base,
+        title: `Set the ${CONTROLLABLE_FANS[args.fan]} to ${args.percent}%`,
+        lines: [`The printer reports the ${CONTROLLABLE_FANS[args.fan]} at ${now}.`],
+      };
+    }
+    case 'temperature': {
+      const heater = heaterOf(view, args.heater);
+      const label = HEATERS[args.heater].label;
+      const now = heater ? `${degrees(heater.current)}, target ${heater.target === null ? DASH : degrees(heater.target)}` : 'not reported';
+      return {
+        ...base,
+        title: args.target > 0 ? `Heat the ${label} to ${args.target}\u00B0C` : `Turn the ${label} heater off`,
+        lines: [`The printer reports the ${label} at ${now}.`],
+        warning: args.target > 0 ? 'The printer will start heating. Keep the build plate clear and do not touch hot parts.' : '',
+      };
+    }
+    case 'speed': {
+      const [label, factor] = SPEED_MODES[args.mode];
+      return {
+        ...base,
+        title: `Set the print speed to ${label} (${factor}%)`,
+        lines: [...jobLines(view), `The printer reports speed mode ${view.speed.label ?? 'unknown'}.`],
+        warning: 'The printer may return to Balanced at the next filament change or when the print ends.',
+      };
+    }
+    case 'pause':
+      return { ...base, title: 'Pause the print', lines: jobLines(view) };
+    case 'resume':
+      return { ...base, title: 'Resume the print', lines: jobLines(view), warning: 'The printer will move and print again. Make sure nothing is in its way.' };
+    case 'stop':
+      return { ...base, title: 'Stop the print', lines: jobLines(view), warning: 'A stopped print cannot be resumed.', typedWord: STOP_WORD };
+    default:
+      throw new Error('command not allowed');
+  }
+}
+
+// What to wait for after a command: `waiting` completes "Waiting for the printer's status to show ...", `met` says
+// whether the status shows it, and `reading` states what the status shows now.
+function expectation(name, args) {
+  switch (name) {
+    case 'light':
+      return {
+        waiting: `the light ${onOff(args.on)}`,
+        met: (view) => view.light === args.on,
+        reading: (view) => `the light is ${onOff(view.light)}`,
+      };
+    case 'fan':
+      return {
+        waiting: `the ${CONTROLLABLE_FANS[args.fan]} at ${args.percent}%`,
+        met: (view) => {
+          const fan = fanOf(view, args.fan);
+          return fan !== null && fan.percent !== null && Math.abs(fan.percent - args.percent) <= 1;
+        },
+        reading: (view) => {
+          const fan = fanOf(view, args.fan);
+          return fan && fan.percent !== null ? `the ${CONTROLLABLE_FANS[args.fan]} is at ${fan.percent}%` : `the ${CONTROLLABLE_FANS[args.fan]} is not reported`;
+        },
+      };
+    case 'temperature': {
+      const label = HEATERS[args.heater].label;
+      return {
+        waiting: `the ${label} target at ${args.target}\u00B0C`,
+        met: (view) => {
+          const heater = heaterOf(view, args.heater);
+          return heater !== null && heater.target !== null && Math.abs(heater.target - args.target) < 0.5;
+        },
+        reading: (view) => {
+          const heater = heaterOf(view, args.heater);
+          return heater && heater.target !== null ? `the ${label} target is ${degrees(heater.target)}` : `the ${label} target is not reported`;
+        },
+      };
+    }
+    case 'speed':
+      return {
+        waiting: `speed mode ${SPEED_MODES[args.mode][0]}`,
+        met: (view) => view.speed.mode === args.mode,
+        reading: (view) => `the speed mode is ${view.speed.label ?? 'not reported'}`,
+      };
+    case 'pause':
+    case 'resume':
+    case 'stop': {
+      const waiting = { pause: 'the print paused', resume: 'the print running again', stop: 'the print stopped' }[name];
+      return {
+        waiting,
+        met: (view) => (view.stateCode === 2 && AFTER[name].includes(view.subCode)) || (name === 'stop' && view.stateCode === 1),
+        reading: (view) => `the state is "${view.stateLabel}"`,
+      };
+    }
+    default:
+      throw new Error('command not allowed');
+  }
+}
+return { STOP_WORD, HARDWARE, HARDWARE_NOTE, refusal, availability, captureGuard, guardRefusal, describe, expectation };
+})();
+const __m_session = (() => {
+const { MqttClient } = __m_mqtt;
+const { parseAccessCode, parsePrinterAddress, parseSerial } = __m_address;
+const { CLIENT_PREFIX, CONTROL_REQUESTS, PING_INTERVAL_MS, PING_PAYLOAD, READ_ONLY_REQUESTS, REGISTER_ATTEMPTS, REGISTER_TIMEOUT_MS, SERIAL_DISCOVERY_FILTER, SPACING_MS, WS_PORT, acceptCameraUrl, classify, controlPayload, describeError, localFileName, parseMessage, registrationPayload, requestPayload, serialFromStatusTopic, topicsFor } = __m_protocol;
+const { availability, captureGuard, describe, expectation, guardRefusal, refusal } = __m_controls;
+const { StatusStore } = __m_status;
+const { randomHex, toInt } = __m_util;
+// One connection to one printer: the MQTT session, registration, the paced request queue, pushes,
+// freshness, and the data the page shows. Nothing here touches the DOM.
+
+
+
+
+
+
+
+const STALE_AFTER_MS = 25_000;
+const LOST_AFTER_MS = 65_000;
+const TICK_MS = 250;
+// The WebSocket opening and the broker's CONNACK together. A first connection over a routed (VPN) path took 0.7 to 2.4s
+// to open, and once did not complete in 8s, so the page waits a good while before it calls the printer unreachable.
+const WS_CONNECT_MS = 20_000;
+// An idle printer publishes status only when a value changes, and its pushes come in bursts up to 45s apart (measured on
+// firmware 02.02.00.03), so the serial number may take a while to show up in the passive subscription.
+const DISCOVERY_MS = 90_000;
+const STATUS_REFRESH_MS = 30_000;
+const CANVAS_REFRESH_MS = 60_000;
+const TIMEOUT_HOLD_MS = 5000;
+const RECONNECT_COOLDOWN_MS = 3000;
+const MAX_OUTSTANDING = 2;
+const LOG_LIMIT = 60;
+const BUSY_PHASES = ['connecting', 'discovering', 'registering', 'online'];
+
+// Controls: how long they stay unlocked without use, how long an open confirmation stays valid, and how long the
+// printer's status is watched for a command to show.
+const IDLE_LOCK_MS = 10 * 60_000;
+const CONFIRMATION_MS = 60_000;
+const VERIFY_MS = 30_000;
+const VERIFY_PRINT_MS = 60_000;
+const VERIFY_READ_MS = 5000;
+const LOCK_NOTES = Object.freeze({
+  user: 'The controls are locked.',
+  idle: 'The controls locked themselves after 10 minutes without use.',
+  hidden: 'The controls locked because the page was hidden.',
+  connection: 'The controls are locked because the connection ended.',
+});
+
+// Lower numbers are sent first.
+const PRIORITY = Object.freeze({
+  status: 1, canvas: 2, attributes: 3, cameraUrl: 3, fileDetail: 4, externalSpool: 5, files: 6, history: 7,
+});
+
+const FAILURES = Object.freeze({
+  unreachable: "There was no answer from the printer's WebSocket port (9001). Check the address, that LAN Only is on and that the printer is awake.",
+  auth: 'The printer refused the access code.',
+  serial: 'The serial number could not be learned from the printer within 90 seconds. Enter it (it is shown on the printer, and never stored).',
+  'too-many': 'The printer refused registration: too many clients are connected. Close another client and reconnect.',
+  register: 'The printer refused registration.',
+  'register-timeout': 'The printer did not acknowledge registration.',
+  subscribe: 'The printer refused the subscriptions.',
+  protocol: 'The printer sent data that is not valid MQTT.',
+  closed: 'The connection closed before the printer was ready.',
+  lost: 'The connection to the printer was lost.',
+  silent: 'The printer stopped answering.',
+  overflow: 'The printer stopped acknowledging messages.',
+  user: 'Disconnected.',
+});
+
+// Only these fields of what the page asks for ever reach a command.
+const ARG_KEYS = Object.freeze(['on', 'fan', 'percent', 'heater', 'target', 'mode']);
+
+function pickArgs(args) {
+  const chosen = {};
+  if (args !== null && typeof args === 'object') {
+    for (const key of ARG_KEYS) if (Object.hasOwn(args, key)) chosen[key] = args[key];
+  }
+  return chosen;
+}
+
+class Session {
+  #openSocket;
+  #now;
+  #timers;
+  #getRandomValues;
+  #onChange;
+  #store = new StatusStore();
+
+  #phase = 'idle'; // idle | connecting | discovering | registering | online | ended | failed
+  #reason = null; // { kind, message }
+  #client = null;
+  #topics = null;
+  #clientId = '';
+  #address = '';
+  #accessCode = '';
+  #serial = '';
+  #generation = 0;
+  #lastConnectAt = -Infinity;
+
+  #queue = [];
+  #pending = new Map();
+  #requestId = 0;
+  #lastSentAt = -Infinity;
+  #holdUntil = 0;
+  #lastPingAt = 0;
+  #lastHeardAt = 0;
+  #lastCanvasAt = 0;
+  #lastPushId = null;
+  #lastHealth = '';
+  #needsRefresh = false;
+  #consecutiveTimeouts = 0;
+  #cameraUrl = null;
+  #lastKind = null;
+  #lastDetailName = '';
+  #tickTimer = null;
+  #connectTimer = null;
+  #discoveryTimer = null;
+  #registrationTimer = null;
+  #notifyTimer = null;
+  #registrationWaiter = null;
+  #serialWaiter = null;
+  #log = [];
+
+  // Controls. Locked at every start; `#unlockedUntil` is the moment they lock themselves again.
+  #unlockedUntil = 0;
+  #lockNote = '';
+  #prepared = null; // what the open confirmation box will send: { token, name, args, title, guard, typedWord, expiresAt }
+  #control = null; // the one command being handled, from the fresh read until its outcome is known
+  #outcome = null; // the last command's result: { kind, title, text, at }
+  #freshTag = 0;
+
+  constructor({ openSocket, now = () => Date.now(), timers = globalThis, getRandomValues, onChange = () => {} }) {
+    this.#openSocket = openSocket;
+    this.#now = now;
+    this.#timers = timers;
+    this.#getRandomValues = getRandomValues ?? ((bytes) => globalThis.crypto.getRandomValues(bytes));
+    this.#onChange = onChange;
+  }
+
+  // ------------------------------------------------------------------ public API
+  get phase() {
+    return this.#phase;
+  }
+
+  get canReconnect() {
+    return this.#address !== '' && this.#accessCode !== '' && (this.#phase === 'ended' || this.#phase === 'failed');
+  }
+
+  // True while the access code is held in memory: from Connect until the user disconnects or the printer refuses it.
+  get holdsAccessCode() {
+    return this.#accessCode !== '';
+  }
+
+  // Validates what the user typed and opens the connection. Returns { ok } or { ok: false, message }.
+  connect({ address, accessCode, serial }) {
+    if (BUSY_PHASES.includes(this.#phase)) return { ok: false, message: 'Already connected.' };
+    if (this.#now() - this.#lastConnectAt < RECONNECT_COOLDOWN_MS) return { ok: false, message: 'Wait a moment before connecting again.' };
+    const ip = parsePrinterAddress(address);
+    if (!ip.ok) return { ok: false, message: ip.message };
+    const code = parseAccessCode(accessCode);
+    if (!code.ok) return { ok: false, message: code.message };
+    const sn = parseSerial(serial);
+    if (!sn.ok) return { ok: false, message: sn.message };
+    this.#address = ip.address;
+    this.#accessCode = code.accessCode;
+    this.#serial = sn.serial;
+    this.#open();
+    return { ok: true };
+  }
+
+  reconnect() {
+    if (!this.canReconnect) return { ok: false, message: 'Enter the connection details again.' };
+    return this.connect({ address: this.#address, accessCode: this.#accessCode, serial: this.#serial });
+  }
+
+  // The user's Disconnect: a clean goodbye, then every secret and every reading of the printer is forgotten.
+  disconnect() {
+    this.#abandon('ended', 'user');
+    this.#store.reset();
+    this.#cameraUrl = null;
+    this.#outcome = null;
+    this.#lockNote = '';
+    this.#accessCode = '';
+    this.#serial = '';
+    this.#address = '';
+    this.#topics = null;
+    this.#clientId = '';
+    this.#changed();
+  }
+
+  // For page unload: send DISCONNECT at once; nothing else is awaited.
+  goodbye() {
+    this.#stopTimers();
+    this.#unlockedUntil = 0;
+    this.#prepared = null;
+    const client = this.#client;
+    this.#client = null;
+    if (client) {
+      client.onclose = () => {};
+      client.disconnect();
+    }
+    if (BUSY_PHASES.includes(this.#phase)) this.#phase = 'ended';
+  }
+
+  // Queues a read. Resolves { ok } or { ok: false, message }; never rejects. Duplicates share one answer.
+  request(name, args = {}) {
+    if (!Object.hasOwn(READ_ONLY_REQUESTS, name)) return Promise.resolve({ ok: false, message: 'Request not allowed.' });
+    if (this.#phase !== 'online') return Promise.resolve({ ok: false, message: 'Not connected.' });
+    const key = `${name}:${JSON.stringify(args)}`;
+    const existing = this.#queue.find((item) => item.key === key) ?? [...this.#pending.values()].find((item) => item.key === key);
+    if (existing) return existing.promise;
+    let resolve;
+    const promise = new Promise((done) => {
+      resolve = done;
+    });
+    this.#queue.push({ key, name, args, resolve, promise, priority: PRIORITY[name] ?? 9 });
+    this.#queue.sort((a, b) => a.priority - b.priority);
+    return promise;
+  }
+
+  // ------------------------------------------------------------------ controls
+  // Commands that change the printer. Nothing here sends one unless the user unlocked the controls, asked for the
+  // command and confirmed it in a box that says what will happen (prepareControl, then confirmControl). A
+  // confirmation sends one command, once, after a fresh status read shows it is still sensible. A command is never
+  // repeated or queued behind another one, and its success is judged only from the printer's own status.
+  get controlsUnlocked() {
+    return this.#phase === 'online' && this.#now() < this.#unlockedUntil;
+  }
+
+  unlockControls() {
+    if (this.#phase !== 'online') return { ok: false, message: 'Connect to the printer first.' };
+    if (this.health() !== 'live') return { ok: false, message: 'The page is not receiving current data from the printer.' };
+    this.#unlockedUntil = this.#now() + IDLE_LOCK_MS;
+    this.#lockNote = '';
+    this.#changed();
+    return { ok: true };
+  }
+
+  // Locks the controls and drops any open confirmation. A command that is not on the wire yet is abandoned; one that
+  // was already sent keeps being watched.
+  lockControls(reason = 'user') {
+    const wasUnlocked = this.#unlockedUntil > 0;
+    this.#unlockedUntil = 0;
+    this.#prepared = null;
+    const control = this.#control;
+    if (control !== null && (control.phase === 'checking' || control.phase === 'queued')) {
+      this.#abort(control, 'cancelled', 'The controls were locked. Nothing was sent.');
+    }
+    if (wasUnlocked) {
+      this.#lockNote = LOCK_NOTES[reason] ?? LOCK_NOTES.user;
+      this.#changed();
+    }
+  }
+
+  // Step one: checks a command against the printer's current state and returns what the confirmation box shows.
+  prepareControl(name, args = {}) {
+    if (!this.controlsUnlocked) return this.#refused('The controls are locked.');
+    if (this.#control !== null) return this.#refused('Another command is still being handled.');
+    if (this.health() !== 'live') return this.#refused('The page is not receiving current data from the printer.');
+    if (typeof name !== 'string' || !Object.hasOwn(CONTROL_REQUESTS, name)) return this.#refused('That command does not exist.');
+    const chosen = pickArgs(args);
+    try {
+      CONTROL_REQUESTS[name].params(chosen);
+    } catch (error) {
+      return this.#refused(`That value cannot be sent: ${error.message}.`);
+    }
+    const view = this.#store.view();
+    const why = refusal(name, chosen, view);
+    if (why !== null) return this.#refused(why);
+    const preview = describe(name, chosen, view);
+    const now = this.#now();
+    const token = randomHex(32, this.#getRandomValues);
+    this.#prepared = {
+      token, name, args: chosen, title: preview.title, guard: captureGuard(name, view), typedWord: preview.typedWord, expiresAt: now + CONFIRMATION_MS,
+    };
+    this.#unlockedUntil = now + IDLE_LOCK_MS;
+    return { ok: true, token, preview };
+  }
+
+  // Closes the confirmation box without sending. A command that is still being checked or is waiting for its send
+  // slot is abandoned too; one that was already sent cannot be called back.
+  cancelControl() {
+    this.#prepared = null;
+    const control = this.#control;
+    if (control !== null && (control.phase === 'checking' || control.phase === 'queued')) this.#abort(control, 'cancelled', 'Cancelled. Nothing was sent.');
+  }
+
+  // Step two: the user pressed Send. Resolves { ok: true } once the command is on the wire, or { ok: false, message }
+  // when it was refused or abandoned, in which case nothing was sent. What happens next shows in snapshot().controls.status.
+  async confirmControl(token, { typed = '' } = {}) {
+    const prepared = this.#prepared;
+    if (prepared === null || typeof token !== 'string' || token !== prepared.token) {
+      return this.#refused('This confirmation is no longer valid. Open it again.');
+    }
+    if (this.#now() > prepared.expiresAt) {
+      this.#prepared = null;
+      return this.#refused('This confirmation has expired. Open it again.');
+    }
+    if (!this.controlsUnlocked) {
+      this.#prepared = null;
+      return this.#refused('The controls are locked. Nothing was sent.');
+    }
+    if (prepared.typedWord !== '' && String(typed).trim().toUpperCase() !== prepared.typedWord) {
+      return { ok: false, message: `Type ${prepared.typedWord} to confirm.` };
+    }
+    if (this.#control !== null) return this.#refused('Another command is still being handled.');
+    this.#prepared = null; // one confirmation sends at most one command
+    this.#outcome = null;
+    this.#unlockedUntil = this.#now() + IDLE_LOCK_MS;
+    const generation = this.#generation;
+    const control = {
+      name: prepared.name, args: prepared.args, title: prepared.title, guard: prepared.guard,
+      phase: 'checking', text: '', cancelText: '', acked: null, expect: null, deadline: 0, nextRead: 0, sent: null,
+    };
+    this.#control = control;
+    this.#progress(control, 'checking', `${control.title}: re-reading the printer's status first\u2026`);
+    const read = await this.request('status', { fresh: (this.#freshTag += 1) });
+    if (this.#control !== control || generation !== this.#generation) {
+      return { ok: false, message: control.cancelText || 'The connection changed. Nothing was sent.' };
+    }
+    if (!read.ok) return this.#unsent(control, `The printer's status could not be re-read (${String(read.message).replace(/\.$/, '').toLowerCase()}). Nothing was sent.`);
+    const why = this.#sendRefusal(control);
+    if (why !== null) return this.#unsent(control, `${why} Nothing was sent.`);
+    const sent = new Promise((resolve) => {
+      control.sent = resolve;
+    });
+    this.#queue.push({ control, key: `control:${control.name}`, name: control.name, args: control.args, priority: 0, resolve: control.sent, promise: sent });
+    this.#queue.sort((a, b) => a.priority - b.priority);
+    this.#progress(control, 'queued', `${control.title}: waiting for the next send slot\u2026`);
+    return sent;
+  }
+
+  // Everything that allowed a command must still hold: asked right after the fresh read, and again at the moment of sending.
+  #sendRefusal(control) {
+    if (!this.controlsUnlocked) return 'The controls are locked.';
+    if (this.health() !== 'live') return 'The page is not receiving current data from the printer.';
+    const view = this.#store.view();
+    return refusal(control.name, control.args, view) ?? guardRefusal(control.guard, view);
+  }
+
+  #sendControl(item, now) {
+    const control = item.control;
+    const why = this.#sendRefusal(control);
+    if (why !== null) {
+      this.#abort(control, 'refused', `${why} Nothing was sent.`);
+      return;
+    }
+    const id = this.#nextId();
+    let payload;
+    try {
+      payload = controlPayload(control.name, control.args, id);
+    } catch {
+      this.#abort(control, 'refused', 'The command was not valid. Nothing was sent.');
+      return;
+    }
+    const spec = CONTROL_REQUESTS[control.name];
+    this.#pending.set(id, { ...item, method: spec.method, id, deadline: now + spec.timeoutMs });
+    this.#lastSentAt = now;
+    try {
+      this.#client.publish(this.#topics.request, payload, 1).catch(() => {});
+    } catch (error) {
+      this.#pending.delete(id);
+      this.#abort(control, 'refused', 'The connection failed before the command was sent. Nothing was sent.');
+      throw error;
+    }
+    this.#note(`Sent: ${control.title}.`);
+    this.#progress(control, 'sent', `${control.title}: sent. Waiting for the printer to acknowledge it\u2026`);
+    control.sent({ ok: true });
+  }
+
+  #onControlReply(control, code) {
+    if (this.#control !== control) return;
+    if (code !== null && code !== 0) {
+      this.#finishControl(control, 'rejected', `The printer refused the command: ${describeError(code)}.`);
+      return;
+    }
+    control.acked = code === 0;
+    this.#watch(control);
+  }
+
+  // After a command was sent: watch the printer's status (its own pushes, and a few paced reads) until it shows the result.
+  #watch(control) {
+    const now = this.#now();
+    control.expect = expectation(control.name, control.args);
+    control.deadline = now + (control.name === 'pause' || control.name === 'resume' || control.name === 'stop' ? VERIFY_PRINT_MS : VERIFY_MS);
+    control.nextRead = now + VERIFY_READ_MS;
+    const waiting = control.expect.waiting;
+    this.#progress(
+      control, 'waiting',
+      control.acked
+        ? `${control.title}: the printer acknowledged it. Waiting for its status to show ${waiting}\u2026`
+        : `${control.title}: no acknowledgment from the printer. Watching its status for ${waiting}\u2026`,
+    );
+    this.#verify();
+  }
+
+  #verify() {
+    const control = this.#control;
+    if (control === null || control.phase !== 'waiting') return;
+    const view = this.#store.view();
+    if (view === null || !control.expect.met(view)) return;
+    const tail = control.acked ? '' : ' The printer did not acknowledge the command, but its status shows the result.';
+    this.#finishControl(control, 'confirmed', `Confirmed by the printer's status: ${control.expect.reading(view)}.${tail}`);
+  }
+
+  #verifyOnTime(now, queued) {
+    const control = this.#control;
+    if (control === null || control.phase !== 'waiting') return;
+    if (now >= control.deadline) {
+      const view = this.#store.view();
+      const reading = view === null ? 'there is no status' : control.expect.reading(view);
+      this.#finishControl(
+        control, 'unconfirmed',
+        control.acked
+          ? `The printer acknowledged the command, but its status has not shown the result (${reading}). It may take longer: check the printer.`
+          : `The printer did not acknowledge the command, and its status has not shown the result (${reading}). It may or may not have been carried out: check the printer before trying again.`,
+      );
+    } else if (now >= control.nextRead && !queued('status')) {
+      control.nextRead = now + VERIFY_READ_MS;
+      this.request('status');
+    }
+  }
+
+  #progress(control, phase, text) {
+    control.phase = phase;
+    control.text = text;
+    this.#changed();
+  }
+
+  #finishControl(control, kind, text) {
+    if (this.#control !== control) return;
+    control.phase = kind;
+    this.#control = null;
+    this.#outcome = { kind, title: control.title, text, at: this.#now() };
+    this.#note(`${control.title}: ${kind}.`);
+    this.#changed();
+  }
+
+  // Ends a command that was not sent: out of the queue, its confirmation answered, its outcome recorded.
+  #abort(control, kind, text) {
+    control.cancelText = text;
+    const index = this.#queue.findIndex((item) => item.control === control);
+    if (index >= 0) this.#queue.splice(index, 1);
+    if (control.sent !== null) control.sent({ ok: false, message: text });
+    this.#finishControl(control, kind, text);
+  }
+
+  #unsent(control, text) {
+    this.#abort(control, 'refused', text);
+    return { ok: false, message: text };
+  }
+
+  #refused(text) {
+    this.#outcome = { kind: 'refused', title: '', text, at: this.#now() };
+    this.#changed();
+    return { ok: false, message: text };
+  }
+
+  #controlsSnapshot(view) {
+    const now = this.#now();
+    const unlocked = this.controlsUnlocked;
+    const control = this.#control;
+    let status = null;
+    if (control !== null) status = { kind: control.phase, title: control.title, text: control.text, busy: true };
+    else if (this.#outcome !== null) status = { ...this.#outcome, busy: false };
+    return {
+      unlocked,
+      lockNote: unlocked ? '' : this.#lockNote,
+      lockInMs: unlocked ? Math.max(0, this.#unlockedUntil - now) : 0,
+      busy: control !== null,
+      available: availability(view),
+      status,
+    };
+  }
+
+  snapshot() {
+    const now = this.#now();
+    const view = this.#store.view();
+    return {
+      phase: this.#phase,
+      reason: this.#reason,
+      health: this.health(now),
+      now,
+      lastHeardAt: this.#lastHeardAt,
+      statusAt: this.#store.statusAt,
+      view,
+      controls: this.#controlsSnapshot(view),
+      attributes: this.#store.attributesView(),
+      externalSpool: this.#store.externalSpool,
+      files: this.#store.files,
+      details: this.#store.details,
+      history: this.#store.history,
+      errors: { ...this.#store.errors },
+      cameraUrl: this.#cameraUrl,
+      canReconnect: this.canReconnect,
+      log: this.#log.slice(),
+    };
+  }
+
+  // live | stale | connecting | disconnected
+  health(now = this.#now()) {
+    if (this.#phase === 'ended' || this.#phase === 'failed') return 'disconnected';
+    if (this.#phase !== 'online') return 'connecting';
+    return now - this.#lastHeardAt > STALE_AFTER_MS || this.#consecutiveTimeouts >= 3 ? 'stale' : 'live';
+  }
+
+  // ------------------------------------------------------------------ connecting
+  #open() {
+    this.#stopTimers();
+    this.#generation += 1;
+    const generation = this.#generation;
+    this.#lastConnectAt = this.#now();
+    this.#store.reset();
+    this.#queue = [];
+    this.#pending.clear();
+    this.#cameraUrl = null;
+    this.#reason = null;
+    this.#lastPushId = null;
+    this.#lastHealth = '';
+    this.#needsRefresh = false;
+    this.#consecutiveTimeouts = 0;
+    this.#lastKind = null;
+    this.#lastDetailName = '';
+    this.#holdUntil = 0;
+    this.#lastSentAt = -Infinity;
+    this.#log = [];
+    this.#unlockedUntil = 0;
+    this.#lockNote = '';
+    this.#prepared = null;
+    this.#control = null;
+    this.#outcome = null;
+    this.#topics = null;
+    this.#phase = 'connecting';
+    this.#clientId = `${CLIENT_PREFIX}${randomHex(6, this.#getRandomValues)}`;
+    this.#note('Opening the connection.');
+    this.#changed();
+
+    let socket;
+    try {
+      socket = this.#openSocket(`ws://${this.#address}:${WS_PORT}/`);
+    } catch {
+      this.#end('failed', 'unreachable');
+      return;
+    }
+    const client = new MqttClient({ socket, now: this.#now });
+    this.#client = client;
+    client.onclose = (error) => {
+      if (generation === this.#generation) this.#onClosed(error);
+    };
+    client.onmessage = (message) => {
+      if (generation === this.#generation) this.#onMessage(message);
+    };
+    this.#connectTimer = this.#timers.setTimeout(() => {
+      if (generation === this.#generation && this.#phase === 'connecting') this.#abandon('failed', 'unreachable');
+    }, WS_CONNECT_MS);
+    client
+      .start({ clientId: this.#clientId, username: 'elegoo', password: this.#accessCode, keepAlive: 30 })
+      .then(() => {
+        if (generation === this.#generation) this.#afterConnect(generation);
+      })
+      .catch(() => {
+        // the client's onclose reports why
+      });
+  }
+
+  async #afterConnect(generation) {
+    this.#timers.clearTimeout(this.#connectTimer);
+    this.#connectTimer = null;
+    this.#note('Connected to the broker.');
+    try {
+      if (this.#serial === '') await this.#discoverSerial(generation);
+      if (generation !== this.#generation) return;
+      await this.#register(generation);
+    } catch (error) {
+      if (generation === this.#generation && BUSY_PHASES.includes(this.#phase)) this.#abandon('failed', error?.failure ?? 'closed');
+    }
+  }
+
+  async #discoverSerial(generation) {
+    this.#phase = 'discovering';
+    this.#note('Looking for the serial number.');
+    this.#changed();
+    const codes = await this.#client.subscribe([{ topic: SERIAL_DISCOVERY_FILTER, qos: 0 }]);
+    if (generation !== this.#generation) return;
+    if (codes[0] === 0x80) throw Object.assign(new Error('wildcard refused'), { failure: 'serial' });
+    await new Promise((resolve, reject) => {
+      this.#discoveryTimer = this.#timers.setTimeout(() => {
+        this.#discoveryTimer = null;
+        this.#serialWaiter = null;
+        reject(Object.assign(new Error('no serial'), { failure: 'serial' }));
+      }, DISCOVERY_MS);
+      this.#serialWaiter = (serial) => {
+        this.#timers.clearTimeout(this.#discoveryTimer);
+        this.#discoveryTimer = null;
+        this.#serialWaiter = null;
+        this.#serial = serial;
+        resolve();
+      };
+    });
+    if (generation !== this.#generation) return;
+    await this.#client.unsubscribe([SERIAL_DISCOVERY_FILTER]);
+  }
+
+  async #register(generation) {
+    this.#phase = 'registering';
+    this.#topics = topicsFor(this.#serial, this.#clientId);
+    this.#changed();
+    const codes = await this.#client.subscribe([
+      { topic: this.#topics.reply, qos: 1 }, { topic: this.#topics.registerReply, qos: 1 }, { topic: this.#topics.status, qos: 1 },
+    ]);
+    if (generation !== this.#generation) return;
+    if (codes.length !== 3 || codes.includes(0x80)) throw Object.assign(new Error('subscribe refused'), { failure: 'subscribe' });
+    for (let attempt = 1; attempt <= REGISTER_ATTEMPTS; attempt += 1) {
+      this.#note(`Registering (attempt ${attempt}).`);
+      const answer = new Promise((resolve) => {
+        this.#registrationTimer = this.#timers.setTimeout(() => {
+          this.#registrationTimer = null;
+          this.#registrationWaiter = null;
+          resolve(null);
+        }, REGISTER_TIMEOUT_MS);
+        this.#registrationWaiter = (error) => {
+          this.#timers.clearTimeout(this.#registrationTimer);
+          this.#registrationTimer = null;
+          this.#registrationWaiter = null;
+          resolve(error);
+        };
+      });
+      this.#client.publish(this.#topics.register, registrationPayload(this.#clientId), 1).catch(() => {});
+      this.#lastSentAt = this.#now();
+      const error = await answer;
+      if (generation !== this.#generation) return;
+      if (error === 'ok' || error === 'already registered') {
+        this.#goOnline();
+        return;
+      }
+      if (error !== null) {
+        throw Object.assign(new Error('registration refused'), { failure: error.includes('too many clients') ? 'too-many' : 'register' });
+      }
+    }
+    throw Object.assign(new Error('registration timed out'), { failure: 'register-timeout' });
+  }
+
+  #goOnline() {
+    const now = this.#now();
+    this.#phase = 'online';
+    this.#lastHeardAt = now;
+    this.#lastPingAt = now;
+    this.#lastCanvasAt = now;
+    this.#note('Registered. Reading the printer.');
+    for (const name of ['status', 'attributes', 'canvas', 'files', 'history', 'externalSpool']) {
+      this.request(name, name === 'files' ? { offset: 0 } : {});
+    }
+    this.#tickTimer = this.#timers.setInterval(() => this.#tick(), TICK_MS);
+    this.#changed();
+  }
+
+  // ------------------------------------------------------------------ the paced loop
+  #tick() {
+    if (this.#phase !== 'online') return;
+    const now = this.#now();
+    this.#client.tick();
+    if (this.#phase !== 'online') return;
+    let changed = this.#expire(now);
+    if (now - this.#lastHeardAt > LOST_AFTER_MS) {
+      this.#abandon('ended', 'silent');
+      return;
+    }
+    if (this.#unlockedUntil > 0 && now >= this.#unlockedUntil) this.lockControls('idle');
+    this.#schedule(now);
+    if (now >= Math.max(this.#lastSentAt + SPACING_MS, this.#holdUntil)) this.#sendDue(now);
+    const health = this.health(now);
+    if (health !== this.#lastHealth) {
+      this.#lastHealth = health;
+      changed = true;
+    }
+    if (changed) this.#changed();
+  }
+
+  #expire(now) {
+    let changed = false;
+    for (const [id, entry] of [...this.#pending]) {
+      if (now < entry.deadline) continue;
+      this.#pending.delete(id);
+      this.#consecutiveTimeouts += 1;
+      this.#holdUntil = now + TIMEOUT_HOLD_MS;
+      if (entry.control) {
+        this.#note(`No acknowledgment of the ${entry.name} command.`);
+        if (this.#control === entry.control) {
+          entry.control.acked = false;
+          this.#watch(entry.control);
+        }
+        changed = true;
+        continue;
+      }
+      this.#store.setError(entry.name, 'the printer did not answer in time');
+      this.#note(`No answer to a ${entry.name} request.`);
+      entry.resolve({ ok: false, message: 'The printer did not answer in time.' });
+      changed = true;
+    }
+    return changed;
+  }
+
+  #schedule(now) {
+    const queued = (name) => this.#queue.some((item) => item.name === name) || [...this.#pending.values()].some((item) => item.name === name);
+    if ((this.#needsRefresh || now - this.#store.fullAt >= STATUS_REFRESH_MS) && !queued('status')) {
+      this.#needsRefresh = false;
+      this.request('status');
+    }
+    if (now - this.#lastCanvasAt >= CANVAS_REFRESH_MS && !queued('canvas')) {
+      this.#lastCanvasAt = now;
+      this.request('canvas');
+    }
+    this.#verifyOnTime(now, queued);
+  }
+
+  // Sends the keepalive message if it is due, otherwise the next queued request.
+  #sendDue(now) {
+    try {
+      if (now - this.#lastPingAt >= PING_INTERVAL_MS) {
+        this.#lastPingAt = now;
+        this.#lastSentAt = now;
+        this.#client.publish(this.#topics.request, PING_PAYLOAD, 1).catch(() => {});
+        return;
+      }
+      if (this.#pending.size >= MAX_OUTSTANDING) return;
+      const item = this.#queue.shift();
+      if (!item) return;
+      if (item.control) {
+        this.#sendControl(item, now);
+        return;
+      }
+      const id = this.#nextId();
+      let payload;
+      try {
+        payload = requestPayload(item.name, item.args, id);
+      } catch {
+        item.resolve({ ok: false, message: 'Request not allowed.' });
+        return;
+      }
+      const spec = READ_ONLY_REQUESTS[item.name];
+      this.#pending.set(id, { ...item, method: spec.method, id, deadline: now + spec.timeoutMs });
+      this.#lastSentAt = now;
+      this.#client.publish(this.#topics.request, payload, 1).catch(() => {});
+    } catch (error) {
+      this.#abandon('ended', error?.kind === 'overflow' ? 'overflow' : 'lost');
+    }
+  }
+
+  #nextId() {
+    if (this.#requestId === 0) {
+      const bytes = new Uint8Array(4);
+      this.#getRandomValues(bytes);
+      this.#requestId = (new DataView(bytes.buffer).getUint32(0) % 900_000_000) + 1;
+    }
+    this.#requestId += 1;
+    return this.#requestId;
+  }
+
+  // ------------------------------------------------------------------ incoming messages
+  #onMessage({ topic, payload, retain }) {
+    if (retain) return;
+    if (this.#phase === 'discovering' && this.#serialWaiter) {
+      const serial = serialFromStatusTopic(topic);
+      if (serial) this.#serialWaiter(serial);
+      return;
+    }
+    if (!this.#topics) return;
+    const message = classify(topic, parseMessage(payload), { topics: this.#topics, clientId: this.#clientId });
+    if (message.kind === 'ignored') return;
+    this.#lastHeardAt = this.#now();
+    if (message.kind === 'registration') this.#registrationWaiter?.(message.error);
+    else if (message.kind === 'reply') this.#onReply(message);
+    else if (message.kind === 'push') this.#onPush(message);
+    this.#changed();
+  }
+
+  #onReply({ id, method, result }) {
+    const entry = this.#pending.get(id);
+    if (!entry || entry.method !== method) return;
+    this.#pending.delete(id);
+    this.#consecutiveTimeouts = 0;
+    const code = toInt(result.error_code, 0, 1_000_000);
+    if (entry.control) {
+      this.#onControlReply(entry.control, code);
+      return;
+    }
+    let message = null;
+    if (code === null) message = 'the printer sent a reply without a result code';
+    else if (code !== 0) message = describeError(code);
+    else if (!this.#apply(entry, result, this.#now())) message = 'the printer sent an unexpected reply';
+    this.#store.setError(entry.name, message);
+    if (message) this.#note(`The ${entry.name} request failed.`);
+    entry.resolve(message ? { ok: false, message } : { ok: true });
+    if (!message && entry.name === 'status') this.#afterStatus();
+  }
+
+  #apply(entry, result, now) {
+    switch (entry.name) {
+      case 'status': return this.#store.applyFull(result, now);
+      case 'attributes': return this.#store.applyAttributes(result);
+      case 'canvas':
+        this.#lastCanvasAt = now;
+        return this.#store.applyCanvas(result);
+      case 'externalSpool': return this.#store.applyExternalSpool(result);
+      case 'files': return this.#store.applyFiles(entry.args.offset, result);
+      case 'fileDetail': return this.#store.applyFileDetail(entry.args.filename, result);
+      case 'history': return this.#store.applyHistory(result);
+      case 'cameraUrl':
+        this.#cameraUrl = acceptCameraUrl(result.url, this.#address);
+        return this.#cameraUrl !== null;
+      default: return false;
+    }
+  }
+
+  #onPush({ method, id, result }) {
+    if (method === 6008) {
+      this.#store.applyAttributes(result);
+      return;
+    }
+    if (!this.#store.hasStatus()) return;
+    if (this.#lastPushId !== null) {
+      if (id === this.#lastPushId) return; // the same push arriving on two topics
+      if (id !== this.#lastPushId + 1 && id !== 0) this.#needsRefresh = true;
+    }
+    this.#lastPushId = id;
+    if (this.#store.applyDelta(result, this.#now())) this.#afterStatus();
+  }
+
+  // Follow-up reads that a change of state calls for.
+  #afterStatus() {
+    this.#verify();
+    const view = this.#store.view();
+    if (!view) return;
+    const wasBusy = ['printing', 'paused', 'finished', 'stopped'].includes(this.#lastKind);
+    if (wasBusy && view.kind === 'idle') {
+      this.request('history');
+      this.request('files', { offset: 0 });
+    }
+    this.#lastKind = view.kind;
+    const name = view.job.requestName;
+    if (view.job.active && name && name !== this.#lastDetailName && localFileName(name) !== null) {
+      this.#lastDetailName = name;
+      this.request('fileDetail', { filename: name });
+    }
+  }
+
+  // ------------------------------------------------------------------ ending
+  // The socket closed by itself (or the broker refused us).
+  #onClosed(error) {
+    if (this.#phase === 'ended' || this.#phase === 'failed') return;
+    this.#client = null;
+    const online = this.#phase === 'online';
+    if (error?.kind === 'refused') {
+      this.#accessCode = '';
+      this.#end('failed', 'auth');
+    } else if (error?.kind === 'protocol') {
+      this.#end(online ? 'ended' : 'failed', 'protocol');
+    } else {
+      this.#end(online ? 'ended' : 'failed', online ? 'lost' : 'closed');
+    }
+  }
+
+  // We decided to stop: say goodbye on the wire, then record why.
+  #abandon(phase, kind) {
+    const client = this.#client;
+    this.#client = null;
+    if (client) {
+      client.onclose = () => {};
+      client.disconnect();
+    }
+    this.#end(phase, kind);
+  }
+
+  #end(phase, kind) {
+    this.#stopTimers();
+    this.#phase = phase;
+    this.#reason = { kind, message: FAILURES[kind] ?? FAILURES.closed };
+    this.#note(this.#reason.message);
+    const control = this.#control;
+    if (control !== null) {
+      if (control.phase === 'checking' || control.phase === 'queued') {
+        this.#abort(control, 'cancelled', 'The connection ended. Nothing was sent.');
+      } else {
+        this.#finishControl(
+          control, 'interrupted',
+          "The connection ended before the printer's status could confirm the command. It may or may not have been carried out: check the printer.",
+        );
+      }
+    }
+    if (this.#unlockedUntil > 0) this.#lockNote = LOCK_NOTES.connection;
+    this.#unlockedUntil = 0;
+    this.#prepared = null;
+    for (const entry of [...this.#queue, ...this.#pending.values()]) entry.resolve({ ok: false, message: 'Disconnected.' });
+    this.#queue = [];
+    this.#pending.clear();
+    this.#changed();
+  }
+
+  #stopTimers() {
+    for (const timer of [this.#tickTimer, this.#connectTimer, this.#discoveryTimer, this.#registrationTimer]) {
+      if (timer !== null) {
+        this.#timers.clearTimeout(timer);
+        this.#timers.clearInterval(timer);
+      }
+    }
+    this.#tickTimer = null;
+    this.#connectTimer = null;
+    this.#discoveryTimer = null;
+    this.#registrationTimer = null;
+    this.#serialWaiter = null;
+    this.#registrationWaiter = null;
+  }
+
+  // ------------------------------------------------------------------ notification and log
+  #changed() {
+    if (this.#notifyTimer !== null) return;
+    this.#notifyTimer = this.#timers.setTimeout(() => {
+      this.#notifyTimer = null;
+      this.#onChange();
+    }, 0);
+  }
+
+  #note(text) {
+    let clean = String(text);
+    for (const secret of [this.#accessCode, this.#serial, this.#address]) {
+      if (secret.length >= 3) clean = clean.split(secret).join('\u2022\u2022\u2022');
+    }
+    this.#log.push({ at: this.#now(), text: clean });
+    if (this.#log.length > LOG_LIMIT) this.#log.shift();
+  }
+}
+return { STALE_AFTER_MS, LOST_AFTER_MS, IDLE_LOCK_MS, CONFIRMATION_MS, Session };
+})();
+const __m_ui = (() => {
+const { parsePrinterAddress } = __m_address;
+const { HARDWARE } = __m_controls;
+const { HEATERS } = __m_protocol;
+const { SPEED_MODES, summarizeFiles } = __m_status;
+const { DASH, formatAge, formatBytes, formatClock, formatDuration, formatTemperature, formatUtc } = __m_util;
+// Renders the session's snapshot into the page and wires the controls. Printer-supplied text is only ever
+// assigned with textContent; colours reach CSSOM only after they were validated as #RRGGBB.
+
+
+
+
+
+
+const TIMELAPSE = Object.freeze({ 0: 'no time-lapse', 1: 'time-lapse frames', 2: 'time-lapse video ready', 3: 'time-lapse failed' });
+const THEMES = Object.freeze([['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']]);
+const CONTROL_FANS = Object.freeze([['fan', 'Model fan'], ['aux_fan', 'Auxiliary fan'], ['box_fan', 'Case fan']]);
+const CONTROL_HEATERS = Object.freeze([['extruder', 'Nozzle'], ['heater_bed', 'Heated bed']]);
+const RESULT_KIND = Object.freeze({
+  checking: 'info', queued: 'info', sent: 'info', waiting: 'info', cancelled: 'info', confirmed: 'ok', rejected: 'bad', unconfirmed: 'warn', interrupted: 'warn', refused: 'warn',
+});
+
+function countdown(milliseconds) {
+  const seconds = Math.max(0, Math.ceil(milliseconds / 1000));
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
+function node(doc, tag, className, text) {
+  const element = doc.createElement(tag);
+  if (className) element.className = className;
+  if (text !== undefined) element.textContent = text;
+  return element;
+}
+
+function row(doc, name, value, className = 'row') {
+  const item = node(doc, 'div', className);
+  item.append(node(doc, 'span', 'name', name), node(doc, 'span', 'val', value));
+  return item;
+}
+
+function finishText(finish, now) {
+  const sameDay = finish.toDateString() === now.toDateString();
+  const next = new Date(now);
+  next.setDate(next.getDate() + 1);
+  if (sameDay) return formatClock(finish);
+  return finish.toDateString() === next.toDateString() ? `${formatClock(finish)} tomorrow` : `${finish.toLocaleDateString()} ${formatClock(finish)}`;
+}
+
+function createUi({ doc, win, session, camera, policy }) {
+  const $ = (id) => doc.getElementById(id);
+  const el = {
+    chip: $('chip'), age: $('age'), banner: $('banner'), title: $('title'), connect: $('connect'), form: $('connect-form'),
+    address: $('in-address'), code: $('in-code'), serial: $('in-serial'), formError: $('form-error'), main: $('dashboard'),
+    btnTheme: $('btn-theme'), btnReconnect: $('btn-reconnect'), btnDisconnect: $('btn-disconnect'), btnCamera: $('btn-camera'),
+    cameraLink: $('camera-link'), cameraNote: $('camera-note'), live: $('live'),
+  };
+  let themeIndex = 0;
+  let announced = '';
+  let cameraStarting = false;
+  let pendingAddress = ''; // the validated address, held until the connection succeeds and the policy is narrowed to it
+
+  // ------------------------------------------------------------------ rendering
+  function chrome(snap) {
+    const labels = { live: 'Live', stale: 'Not updating', disconnected: 'Disconnected', connecting: 'Connecting' };
+    // After the user's own Disconnect the page is simply back at the start.
+    const userLeft = snap.phase === 'ended' && snap.reason !== null && snap.reason.kind === 'user';
+    const idle = snap.phase === 'idle' || userLeft;
+    const health = idle ? 'idle' : snap.health;
+    el.chip.dataset.health = health;
+    el.chip.textContent = health === 'idle' ? 'Not connected' : labels[health];
+    const hasData = snap.view !== null;
+    el.age.textContent = hasData && snap.statusAt > 0 ? `Updated ${formatAge(snap.now - snap.statusAt)}` : '';
+    const fresh = snap.health === 'live';
+    el.main.dataset.fresh = String(fresh);
+    el.main.hidden = !hasData;
+    const showForm = snap.phase === 'idle' || ((snap.phase === 'ended' || snap.phase === 'failed') && !snap.canReconnect);
+    el.connect.hidden = !showForm;
+    el.btnReconnect.hidden = !snap.canReconnect;
+    el.btnDisconnect.hidden = snap.phase === 'idle' || showForm;
+    el.title.textContent = snap.attributes && snap.attributes.name ? snap.attributes.name : 'CC2 dashboard';
+
+    let banner = '';
+    let bannerKind = 'connecting';
+    if (snap.phase === 'connecting') banner = 'Connecting to the printer\u2026';
+    else if (snap.phase === 'discovering') banner = "Looking for the printer's serial number\u2026 an idle printer can take up to 90 seconds; typing the serial number in skips the wait.";
+    else if (snap.phase === 'registering') banner = 'Registering with the printer\u2026';
+    else if (snap.phase === 'online' && !hasData) banner = 'Connected. Reading the printer\u2026';
+    else if (snap.health === 'stale') {
+      banner = `Not updating: nothing heard from the printer for ${formatAge(snap.now - snap.lastHeardAt).replace(' ago', '')}. The values below may be out of date.`;
+      bannerKind = 'stale';
+    } else if (snap.health === 'disconnected' && snap.reason && !userLeft) {
+      banner = hasData && snap.statusAt > 0
+        ? `${snap.reason.message} The values below are from ${formatClock(new Date(snap.statusAt))} (${formatAge(snap.now - snap.statusAt)}) and are not current.`
+        : snap.reason.message;
+      bannerKind = 'disconnected';
+    }
+    el.banner.hidden = banner === '';
+    el.banner.textContent = banner;
+    el.banner.dataset.kind = bannerKind;
+    announce(snap, idle);
+  }
+
+  function announce(snap, idle) {
+    const message = idle ? '' : `${el.chip.textContent}${snap.view ? `. ${snap.view.stateLabel}` : ''}`;
+    if (message !== announced) {
+      announced = message;
+      el.live.textContent = message;
+    }
+  }
+
+  function printCard(snap) {
+    const view = snap.view;
+    const live = $('print-live');
+    const fresh = snap.health === 'live';
+    live.dataset.kind = view ? view.kind : 'offline';
+    $('state-label').textContent = view ? view.stateLabel : 'Waiting for the printer';
+    const job = view ? view.job : null;
+    $('job').hidden = !(job && job.active);
+    $('idle-note').hidden = !(view && !job.active);
+    if (job && job.active) {
+      const progress = job.progress;
+      $('progress-value').textContent = progress === null ? DASH : `${Math.round(progress)}%`;
+      $('progress-fill').style.setProperty('--p', String(progress === null ? 0 : progress));
+      const track = $('progress-track');
+      if (progress === null) track.removeAttribute('aria-valuenow');
+      else track.setAttribute('aria-valuenow', String(Math.round(progress)));
+      $('job-file').textContent = job.fileName;
+      const layers = job.layer === null ? DASH : (job.totalLayers === null ? String(job.layer) : `${job.layer} / ${job.totalLayers}`);
+      $('m-layer').textContent = layers;
+      $('m-elapsed').textContent = formatDuration(job.elapsed);
+      $('m-remaining').textContent = fresh ? formatDuration(job.remaining) : DASH;
+      $('m-finish').textContent = fresh && job.remaining !== null ? finishText(new Date(snap.statusAt + job.remaining * 1000), new Date(snap.now)) : DASH;
+      const detail = job.requestName ? snap.details.get(job.requestName) : undefined;
+      $('m-created').textContent = detail ? formatUtc(detail.created) : DASH;
+      $('m-total').textContent = detail ? formatDuration(detail.printSeconds) : DASH;
+    }
+    const faults = $('faults');
+    faults.replaceChildren(...(view ? view.faults : []).map((fault) => node(doc, 'li', '', `Error ${fault.code}: ${fault.label}`)));
+  }
+
+  function tempsCard(snap) {
+    const rows = [];
+    const temps = snap.view ? snap.view.temps : {};
+    for (const [key, label] of [['nozzle', 'Nozzle'], ['bed', 'Heated bed'], ['chamber', 'Chamber']]) {
+      const t = temps[key];
+      if (!t) continue;
+      const item = node(doc, 'div', 'row temp');
+      const value = node(doc, 'span', 'val', formatTemperature(t.current));
+      if (t.target !== null) value.append(node(doc, 'span', 'sub', t.target > 0 ? `target ${formatTemperature(t.target)}` : 'heater off'));
+      item.append(node(doc, 'span', 'name', label), value);
+      rows.push(item);
+    }
+    $('temps').replaceChildren(...rows);
+  }
+
+  function fansCard(snap) {
+    const view = snap.view;
+    const rows = [];
+    if (view) {
+      for (const fan of view.fans) {
+        const item = node(doc, 'div', 'row');
+        const meter = node(doc, 'span', 'meter');
+        const fill = node(doc, 'span');
+        fill.style.setProperty('--p', String(fan.percent ?? 0));
+        meter.append(fill);
+        item.append(node(doc, 'span', 'name', fan.label), meter, node(doc, 'span', 'val', fan.percent === null ? DASH : `${fan.percent}%`));
+        rows.push(item);
+      }
+      rows.push(row(doc, 'Chamber light', view.light === null ? DASH : (view.light ? 'On' : 'Off')));
+      if (view.speed.label) {
+        const moving = view.speed.moveSpeedMmS === null ? '' : `, moving at ${view.speed.moveSpeedMmS}mm/s`;
+        rows.push(row(doc, 'Print speed', `${view.speed.label} (${view.speed.factor}%)${moving}`));
+      }
+    }
+    $('fans').replaceChildren(...rows);
+  }
+
+  function trayNode(tray, active) {
+    const item = node(doc, 'div', 'tray');
+    item.dataset.active = String(active);
+    const swatch = node(doc, 'span', 'swatch');
+    if (tray.color) swatch.style.setProperty('--c', tray.color);
+    swatch.dataset.empty = String(!tray.color);
+    const head = node(doc, 'div', 't-head');
+    head.append(node(doc, 'span', '', `Slot ${tray.id + 1}`));
+    const badges = node(doc, 'span');
+    if (tray.needsSetup) badges.append(node(doc, 'span', 'badge warn', '?'));
+    if (active) badges.append(node(doc, 'span', 'badge ok', 'In use'));
+    head.append(badges);
+    item.append(swatch, head, node(doc, 'div', 't-line', tray.state));
+    const what = [tray.material, tray.name && tray.name !== tray.material ? tray.name : ''].filter(Boolean).join(' \u00B7 ');
+    if (what) item.append(node(doc, 'div', 't-line', what));
+    if (tray.brand) item.append(node(doc, 'div', 't-line', tray.brand));
+    if (tray.minTemp !== null && tray.maxTemp !== null && tray.maxTemp > 0) item.append(node(doc, 'div', 't-line', `${tray.minTemp}\u2013${tray.maxTemp}\u00B0C`));
+    if (tray.needsSetup) item.append(node(doc, 'div', 't-line', 'Material or colour not set'));
+    return item;
+  }
+
+  function canvasCard(snap) {
+    const box = $('canvas');
+    const view = snap.view;
+    const children = [];
+    if (!view) {
+      children.push(node(doc, 'p', 'muted', 'Waiting for the printer\u2026'));
+    } else if (!view.canvas) {
+      children.push(node(doc, 'p', 'muted', snap.errors.canvas ? `Canvas information is not available: ${snap.errors.canvas}.` : (view.canvasPresent === false ? 'No Canvas is connected.' : 'Reading the Canvas\u2026')));
+    } else if (view.canvas.units.length === 0) {
+      children.push(node(doc, 'p', 'muted', 'No Canvas is connected.'));
+    } else {
+      for (const unit of view.canvas.units) {
+        children.push(node(doc, 'h3', '', `Canvas ${unit.id + 1}${unit.connected ? '' : ' (not connected)'}`));
+        const trays = node(doc, 'div', 'trays');
+        for (const tray of unit.trays) trays.append(trayNode(tray, unit.id === view.canvas.activeCanvas && tray.id === view.canvas.activeTray));
+        children.push(trays);
+      }
+      if (view.canvas.autoRefill !== null) children.push(node(doc, 'p', 'muted small', `Automatic refill: ${view.canvas.autoRefill ? 'on' : 'off'}`));
+    }
+    box.replaceChildren(...children);
+
+    const rows = [];
+    const spool = snap.externalSpool;
+    if (spool) {
+      const text = [spool.material, spool.name, spool.brand].filter(Boolean).join(' \u00B7 ');
+      rows.push(row(doc, 'External spool', text || 'Nothing set'));
+    }
+    if (view && view.filamentDetected !== null) rows.push(row(doc, 'Filament sensor', view.filamentDetected ? 'Filament detected' : 'No filament detected'));
+    $('spool').replaceChildren(...rows);
+  }
+
+  function fileSummaryText(summary) {
+    const count = `${summary.total} ${summary.total === 1 ? 'file' : 'files'}`;
+    if (summary.more) return `${count}; the ${summary.loaded} read so far add up to ${formatBytes(summary.bytes)}`;
+    if (summary.missing > 0) return `${count}, at least ${formatBytes(summary.bytes)} (${summary.missing} without a size)`;
+    return `${count}, ${formatBytes(summary.bytes)}`;
+  }
+
+  function filesCard(snap) {
+    const files = snap.files;
+    const summary = summarizeFiles(files);
+    $('files-total').textContent = summary === null ? DASH : fileSummaryText(summary);
+    $('files').replaceChildren(...(files ? files.entries : []).map((entry) => {
+      const item = node(doc, 'li');
+      item.append(node(doc, 'div', 'title', entry.name));
+      const bits = [];
+      if (entry.layers !== null) bits.push(`${entry.layers} layers`);
+      if (entry.printSeconds !== null) bits.push(formatDuration(entry.printSeconds));
+      if (entry.size !== null) bits.push(formatBytes(entry.size));
+      if (entry.created !== null) bits.push(formatUtc(entry.created));
+      const meta = node(doc, 'div', 'meta', bits.join(' \u00B7 '));
+      const dots = node(doc, 'span', 'dots');
+      for (const tool of entry.tools) {
+        const dot = node(doc, 'i');
+        if (tool.color) dot.style.setProperty('--c', tool.color);
+        dots.append(dot);
+      }
+      if (entry.tools.length) meta.append(' ', dots);
+      item.append(meta);
+      return item;
+    }));
+    $('files-note').textContent = snap.errors.files ? `The file list is not available: ${snap.errors.files}.`
+      : (files ? `Showing ${files.entries.length} of ${files.total} files.` : (snap.phase === 'online' ? 'Reading the file list\u2026' : ''));
+    $('btn-files-more').hidden = !(files && files.more);
+  }
+
+  function historyCard(snap) {
+    const rows = snap.history;
+    $('history').replaceChildren(...(rows ? rows.slice(0, 20) : []).map((entry) => {
+      const item = node(doc, 'li');
+      const status = entry.status === 1 ? 'Completed' : (entry.status === 2 ? 'Stopped' : `Status ${entry.status ?? DASH}`);
+      item.append(node(doc, 'div', 'title', entry.name || DASH));
+      const bits = [status];
+      if (entry.began !== null) bits.push(formatUtc(entry.began));
+      if (entry.began !== null && entry.ended !== null && entry.ended >= entry.began) bits.push(formatDuration(entry.ended - entry.began));
+      if (entry.timelapse !== null && Object.hasOwn(TIMELAPSE, entry.timelapse) && entry.timelapse > 0) bits.push(TIMELAPSE[entry.timelapse]);
+      item.append(node(doc, 'div', 'meta', bits.join(' \u00B7 ')));
+      return item;
+    }));
+    $('history-note').textContent = snap.errors.history ? `The history is not available: ${snap.errors.history}.`
+      : (rows ? (rows.length === 0 ? 'No prints recorded.' : `Showing the latest ${Math.min(20, rows.length)} of ${rows.length}.`) : (snap.phase === 'online' ? 'Reading the history\u2026' : ''));
+  }
+
+  function detailsCard(snap) {
+    const view = snap.view;
+    const items = [];
+    const add = (name, value) => items.push(node(doc, 'dt', '', name), node(doc, 'dd', '', value));
+    if (snap.attributes) {
+      add('Model', snap.attributes.model || DASH);
+      add('Firmware', snap.attributes.firmware || DASH);
+    }
+    if (view) {
+      add('State code', `${view.stateCode ?? DASH} / sub-state ${view.subCode ?? DASH}`);
+      const p = view.position;
+      add('Position', `X ${p.x ?? DASH}  Y ${p.y ?? DASH}  Z ${p.z ?? DASH}`);
+      add('Homed axes', view.homed === null ? DASH : (view.homed === '' ? 'none' : view.homed.toUpperCase().split('').join(' ')));
+      add('USB drive', view.usb === null ? DASH : (view.usb ? 'inserted' : 'none'));
+      add('Camera fitted', view.camera === null ? DASH : (view.camera ? 'yes' : 'no'));
+      add('Canvas fitted', view.canvasPresent === null ? DASH : (view.canvasPresent ? 'yes' : 'no'));
+      for (const fan of view.internalFans) add(fan.label, fan.percent === null ? DASH : `${fan.percent}%`);
+    }
+    $('details').replaceChildren(...items);
+  }
+
+  function cameraCard(snap) {
+    const online = snap.phase === 'online';
+    el.btnCamera.disabled = !online && !camera.active;
+    el.btnCamera.textContent = camera.active ? 'Stop camera' : 'Start camera';
+    el.cameraLink.hidden = !(snap.cameraUrl && camera.active);
+    if (snap.cameraUrl) el.cameraLink.setAttribute('href', snap.cameraUrl);
+    if (cameraStarting) el.cameraNote.textContent = "Asking the printer for the camera address\u2026";
+    else if (camera.state === 'starting') el.cameraNote.textContent = 'Waiting for the first picture\u2026';
+    else if (camera.state === 'frame') el.cameraNote.textContent = 'Shown in a frame at its own size, because this browser does not show the live image inline. Use the link to see it larger.';
+    else if (camera.state === 'image') el.cameraNote.textContent = 'Live view. Stop it when you are done: the printer allows only a few viewers.';
+    else el.cameraNote.textContent = snap.errors.cameraUrl ? `The camera address is not available: ${snap.errors.cameraUrl}.` : 'The camera loads only while it is on.';
+  }
+
+  function logCard(snap) {
+    $('log').textContent = snap.log.map((line) => `${new Date(line.at).toLocaleTimeString()}  ${line.text}`).join('\n');
+  }
+
+  // ------------------------------------------------------------------ controls card and confirmation box
+  const dialog = $('confirm');
+  const canConfirm = typeof dialog.showModal === 'function';
+  const typedInput = $('in-typed');
+  const sendButton = $('btn-confirm-send');
+  const ctl = { items: [], fans: new Map(), heaters: new Map(), notes: {} };
+  let confirmation = null; // the open confirmation box: { token, preview }
+  let said = null; // a message from the page itself, for a value that is not a number: { text, kind, at }
+
+  function say(text, kind) {
+    said = { text, kind, at: Date.now() };
+    controlResult(session.snapshot());
+  }
+
+  function groupNode(key, title, hardwareName) {
+    const section = node(doc, 'div', 'ctl-group');
+    const heading = node(doc, 'h3', '', title);
+    heading.id = `ctl-h-${key}`;
+    section.setAttribute('role', 'group');
+    section.setAttribute('aria-labelledby', heading.id);
+    const verified = HARDWARE[hardwareName] === 'verified';
+    heading.append(' ', node(doc, 'span', verified ? 'badge ok' : 'badge warn', verified ? 'verified on this printer' : 'not verified on the printer yet'));
+    ctl.notes[key] = node(doc, 'p', 'muted small ctl-why');
+    section.append(heading);
+    return section;
+  }
+
+  // `makeArgs` returns what to ask for, or null when there is nothing valid to ask for yet.
+  function addButton(parent, name, label, className, makeArgs, isCurrent) {
+    const button = node(doc, 'button', className, label);
+    button.type = 'button';
+    button.addEventListener('click', () => {
+      const args = makeArgs();
+      if (args !== null) openConfirmation(name, args);
+    });
+    ctl.items.push({ name, button, isCurrent });
+    parent.append(button);
+    return button;
+  }
+
+  function wholeNumber(input, max, what) {
+    const text = input.value.trim();
+    if (!/^[0-9]{1,3}$/.test(text) || Number(text) > max) {
+      say(`Enter a whole number from 0 to ${max} for the ${what}.`, 'refused');
+      input.focus();
+      return null;
+    }
+    return Number(text);
+  }
+
+  function numberRow(key, label, unit, max) {
+    const row = node(doc, 'div', 'ctl-row');
+    const id = `in-${key}`;
+    const field = node(doc, 'label', '', `${label} (${unit})`);
+    field.htmlFor = id;
+    const input = node(doc, 'input');
+    input.id = id;
+    input.type = 'number';
+    input.min = '0';
+    input.max = String(max);
+    input.step = '1';
+    input.setAttribute('inputmode', 'numeric');
+    row.append(field, input);
+    return { row, input };
+  }
+
+  function buildControls() {
+    const groups = $('ctl-groups');
+
+    const light = groupNode('light', 'Chamber light', 'light');
+    const lightButtons = node(doc, 'div', 'actions');
+    addButton(lightButtons, 'light', 'Turn on', '', () => ({ on: true }), (view) => view.light === true);
+    addButton(lightButtons, 'light', 'Turn off', '', () => ({ on: false }), (view) => view.light === false);
+    light.append(lightButtons, ctl.notes.light);
+
+    const fans = groupNode('fan', 'Fans', 'fan');
+    for (const [key, label] of CONTROL_FANS) {
+      const { row, input } = numberRow(`fan-${key}`, label, '%', 100);
+      addButton(row, 'fan', 'Set', '', () => {
+        const percent = wholeNumber(input, 100, `${label.toLowerCase()} speed`);
+        return percent === null ? null : { fan: key, percent };
+      });
+      ctl.fans.set(key, input);
+      fans.append(row);
+    }
+    fans.append(ctl.notes.fan);
+
+    const heaters = groupNode('temperature', 'Heater targets', 'temperature');
+    for (const [key, label] of CONTROL_HEATERS) {
+      const { row, input } = numberRow(`heat-${key}`, label, '\u00B0C', HEATERS[key].max);
+      addButton(row, 'temperature', 'Set', '', () => {
+        const target = wholeNumber(input, HEATERS[key].max, `${label.toLowerCase()} target`);
+        return target === null ? null : { heater: key, target };
+      });
+      addButton(row, 'temperature', 'Heater off', '', () => ({ heater: key, target: 0 }), (view) => {
+        const heater = key === 'extruder' ? view.temps.nozzle : view.temps.bed;
+        return heater !== null && heater.target === 0;
+      });
+      ctl.heaters.set(key, input);
+      heaters.append(row);
+    }
+    heaters.append(ctl.notes.temperature);
+
+    const speed = groupNode('speed', 'Print speed', 'speed');
+    const speedButtons = node(doc, 'div', 'actions');
+    SPEED_MODES.forEach(([label, factor], mode) => {
+      addButton(speedButtons, 'speed', `${label} ${factor}%`, '', () => ({ mode }), (view) => view.speed.mode === mode);
+    });
+    speed.append(speedButtons, ctl.notes.speed);
+
+    const print = groupNode('print', 'Print', 'pause');
+    const printButtons = node(doc, 'div', 'actions');
+    addButton(printButtons, 'pause', 'Pause', '', () => ({}));
+    addButton(printButtons, 'resume', 'Resume', '', () => ({}));
+    addButton(printButtons, 'stop', 'Stop\u2026', 'danger', () => ({}));
+    print.append(printButtons, ctl.notes.print);
+
+    groups.replaceChildren(light, fans, heaters, speed, print);
+  }
+
+  function controlResult(snap) {
+    const status = snap.controls.status;
+    const entries = [];
+    if (status !== null && status.busy) {
+      entries.push({ at: Infinity, text: status.text, kind: RESULT_KIND[status.kind] ?? 'info' });
+    } else if (status !== null) {
+      entries.push({ at: status.at, text: status.title ? `${status.title}. ${status.text}` : status.text, kind: RESULT_KIND[status.kind] ?? 'info' });
+    }
+    if (said !== null) entries.push({ at: said.at, text: said.text, kind: RESULT_KIND[said.kind] ?? 'info' });
+    entries.sort((a, b) => b.at - a.at);
+    const shown = entries[0] ?? null;
+    const line = $('control-result');
+    line.hidden = shown === null;
+    line.textContent = shown === null ? '' : shown.text;
+    line.dataset.kind = shown === null ? '' : shown.kind;
+  }
+
+  function controlsCard(snap) {
+    const c = snap.controls;
+    const view = snap.view;
+    const live = snap.health === 'live';
+    $('controls-locked').hidden = c.unlocked;
+    $('controls-open').hidden = !c.unlocked;
+    $('btn-unlock').disabled = !(snap.phase === 'online' && live && canConfirm);
+    $('lock-note').textContent = canConfirm ? c.lockNote : 'This browser cannot show the confirmation box, so the controls stay locked.';
+    $('lock-note').hidden = $('lock-note').textContent === '';
+    // Nothing typed before the controls locked is carried into the next time they are unlocked.
+    if (!c.unlocked) for (const input of [...ctl.fans.values(), ...ctl.heaters.values()]) if (input.value !== '') input.value = '';
+    if (c.unlocked && view) {
+      $('lock-timer').textContent = `Locks itself in ${countdown(c.lockInMs)} without use.`;
+      for (const item of ctl.items) {
+        item.button.disabled = !live || c.busy || !c.available[item.name].ok || (item.isCurrent !== undefined && item.isCurrent(view));
+      }
+      for (const [key, input] of ctl.fans) {
+        const fan = view.fans.find((entry) => entry.key === key);
+        input.placeholder = fan && fan.percent !== null ? String(fan.percent) : '';
+      }
+      for (const [key, input] of ctl.heaters) {
+        const heater = key === 'extruder' ? view.temps.nozzle : view.temps.bed;
+        input.placeholder = heater && heater.target !== null ? String(Math.round(heater.target)) : '';
+      }
+      const why = (name) => (live && !c.available[name].ok ? c.available[name].why : '');
+      ctl.notes.light.textContent = why('light');
+      ctl.notes.fan.textContent = why('fan');
+      ctl.notes.temperature.textContent = why('temperature');
+      ctl.notes.speed.textContent = why('speed');
+      ctl.notes.print.textContent = why('stop');
+    }
+    if (confirmation !== null && snap.controls.status !== null && snap.controls.status.busy) $('confirm-state').textContent = snap.controls.status.text;
+    controlResult(snap);
+  }
+
+  function closeConfirmation() {
+    confirmation = null;
+    if (dialog.open) dialog.close();
+  }
+
+  function openConfirmation(name, args) {
+    said = null;
+    const prepared = session.prepareControl(name, args);
+    if (!prepared.ok) {
+      render();
+      return;
+    }
+    const { preview } = prepared;
+    confirmation = { token: prepared.token, preview };
+    $('confirm-title').textContent = preview.title;
+    $('confirm-lines').replaceChildren(...preview.lines.map((line) => node(doc, 'li', '', line)));
+    const warning = $('confirm-warning');
+    warning.textContent = preview.warning;
+    warning.hidden = preview.warning === '';
+    $('confirm-hardware').textContent = preview.hardwareNote;
+    $('confirm-request').textContent = `Request sent to the printer: ${preview.request}`;
+    $('confirm-typed').hidden = preview.typedWord === '';
+    $('confirm-word').textContent = preview.typedWord;
+    $('confirm-state').textContent = '';
+    typedInput.value = '';
+    typedInput.disabled = false;
+    sendButton.disabled = preview.typedWord !== '';
+    dialog.showModal();
+    render();
+  }
+
+  async function sendConfirmed() {
+    const current = confirmation;
+    if (current === null) return;
+    sendButton.disabled = true;
+    typedInput.disabled = true;
+    $('confirm-state').textContent = "Re-reading the printer's status first\u2026";
+    const result = await session.confirmControl(current.token, { typed: typedInput.value });
+    if (confirmation !== current) return; // closed while the status was being re-read
+    if (!result.ok && /^Type /.test(result.message)) {
+      $('confirm-state').textContent = result.message;
+      typedInput.disabled = false;
+      sendButton.disabled = false;
+      typedInput.focus();
+      return;
+    }
+    if (result.ok) for (const input of [...ctl.fans.values(), ...ctl.heaters.values()]) input.value = ''; // the live value shows as the hint
+    closeConfirmation();
+    render();
+  }
+
+  function cancelConfirmation() {
+    session.cancelControl();
+    closeConfirmation();
+    render();
+  }
+
+  function unlock() {
+    said = null;
+    const result = session.unlockControls();
+    if (!result.ok) say(result.message, 'refused');
+    render();
+    if (result.ok) $('btn-lock').focus();
+  }
+
+  function lock() {
+    session.lockControls('user');
+    render();
+    $('btn-unlock').focus();
+  }
+
+  function render() {
+    const snap = session.snapshot();
+    if (snap.health !== 'live' && snap.health !== 'stale' && camera.active) camera.stop();
+    if (pendingAddress !== '') {
+      if (snap.phase === 'online') {
+        policy.lock(pendingAddress);
+        pendingAddress = '';
+      } else if (snap.phase === 'ended' || snap.phase === 'failed') {
+        pendingAddress = '';
+      }
+    }
+    chrome(snap);
+    printCard(snap);
+    tempsCard(snap);
+    fansCard(snap);
+    if (confirmation !== null && !snap.controls.unlocked) closeConfirmation();
+    controlsCard(snap);
+    canvasCard(snap);
+    filesCard(snap);
+    historyCard(snap);
+    detailsCard(snap);
+    cameraCard(snap);
+    logCard(snap);
+  }
+
+  // The once-a-second refresh of the age labels and of the freshness state.
+  function tick() {
+    const snap = session.snapshot();
+    chrome(snap);
+    if (snap.view) {
+      printCard(snap);
+      controlsCard(snap);
+    }
+  }
+
+  // ------------------------------------------------------------------ controls
+  function showFormError(message) {
+    el.formError.textContent = message;
+  }
+
+  function connect(event) {
+    event.preventDefault();
+    showFormError('');
+    const address = parsePrinterAddress(el.address.value);
+    if (!address.ok) {
+      showFormError(address.message);
+      return;
+    }
+    const allowed = policy.check(address.address);
+    if (!allowed.ok) {
+      showFormError(allowed.message);
+      return;
+    }
+    const result = session.connect({ address: el.address.value, accessCode: el.code.value, serial: el.serial.value });
+    if (!result.ok) {
+      showFormError(result.message);
+      return;
+    }
+    pendingAddress = address.address;
+    el.code.value = '';
+    el.serial.value = '';
+    el.address.value = '';
+    render();
+  }
+
+  async function toggleCamera() {
+    if (camera.active) {
+      camera.stop();
+      render();
+      return;
+    }
+    let url = session.snapshot().cameraUrl;
+    if (!url) {
+      cameraStarting = true;
+      render();
+      await session.request('cameraUrl');
+      cameraStarting = false;
+      url = session.snapshot().cameraUrl;
+    }
+    if (url && session.phase === 'online') camera.start(url);
+    render();
+  }
+
+  function cycleTheme() {
+    themeIndex = (themeIndex + 1) % THEMES.length;
+    const [name, label] = THEMES[themeIndex];
+    if (name === 'auto') doc.documentElement.removeAttribute('data-theme');
+    else doc.documentElement.dataset.theme = name;
+    el.btnTheme.textContent = `Theme: ${label}`;
+  }
+
+  function reconnect() {
+    const result = session.reconnect();
+    if (!result.ok) el.banner.textContent = result.message;
+    render();
+  }
+
+  function leave() {
+    camera.stop();
+    session.goodbye();
+  }
+
+  el.form.addEventListener('submit', connect);
+  el.btnTheme.addEventListener('click', cycleTheme);
+  $('btn-unlock').addEventListener('click', unlock);
+  $('btn-lock').addEventListener('click', lock);
+  sendButton.addEventListener('click', sendConfirmed);
+  $('btn-confirm-cancel').addEventListener('click', cancelConfirmation);
+  typedInput.addEventListener('input', () => {
+    if (confirmation !== null) sendButton.disabled = typedInput.value.trim().toUpperCase() !== confirmation.preview.typedWord;
+  });
+  // Escape: the browser fires `cancel`, then closes the box. The command is taken back at once from `cancel`, not when the
+  // `close` event happens to be delivered (a browser can deliver it late), and a late `close` never touches a newer box.
+  dialog.addEventListener('cancel', () => {
+    if (confirmation === null) return;
+    confirmation = null;
+    session.cancelControl();
+    render();
+  });
+  dialog.addEventListener('close', () => {
+    if (dialog.open || confirmation === null) return;
+    confirmation = null;
+    session.cancelControl();
+    render();
+  });
+  buildControls();
+  el.btnReconnect.addEventListener('click', reconnect);
+  el.btnDisconnect.addEventListener('click', () => {
+    camera.stop();
+    session.disconnect();
+    render();
+  });
+  el.btnCamera.addEventListener('click', toggleCamera);
+  $('btn-files-more').addEventListener('click', () => {
+    const files = session.snapshot().files;
+    if (files) session.request('files', { offset: files.nextOffset });
+  });
+  $('btn-files-refresh').addEventListener('click', () => {
+    session.request('files', { offset: 0 });
+  });
+  $('btn-history-refresh').addEventListener('click', () => session.request('history'));
+  doc.addEventListener('visibilitychange', () => {
+    if (doc.visibilityState !== 'hidden') return;
+    session.lockControls('hidden');
+    if (camera.active) camera.stop();
+    render();
+  });
+  // Both events: one browser delivers the goodbye only from beforeunload when the page is replaced.
+  win.addEventListener('beforeunload', leave);
+  win.addEventListener('pagehide', leave);
+  camera.onchange = render;
+
+  return { render, tick };
+}
+return { createUi };
+})();
+const __m_main = (() => {
+const { CameraController } = __m_camera;
+const { CAMERA_PORT, WS_PORT } = __m_protocol;
+const { Session } = __m_session;
+const { createUi } = __m_ui;
+// Entry point: builds the session, the camera and the page, and narrows the Content-Security-Policy to the
+// one printer once a connection to it has succeeded.
+
+
+
+
+
+const policy = {
+  address: '',
+  check(address) {
+    if (this.address === '' || this.address === address) return { ok: true };
+    return { ok: false, message: 'Reload this page to connect to a different printer address.' };
+  },
+  // A second policy can only narrow the first, so after this the browser itself refuses every other destination.
+  lock(address) {
+    if (this.address !== '') return;
+    this.address = address;
+    const meta = document.createElement('meta');
+    meta.httpEquiv = 'Content-Security-Policy';
+    meta.content = `connect-src ws://${address}:${WS_PORT}; img-src http://${address}:${CAMERA_PORT}; frame-src http://${address}:${CAMERA_PORT}`;
+    document.head.append(meta);
+  },
+};
+
+const session = new Session({
+  openSocket: (url) => new WebSocket(url, ['mqtt']),
+  onChange: () => ui.render(),
+});
+const camera = new CameraController({ view: document.getElementById('camera-view'), preferFrame: 'mozInnerScreenX' in window });
+const ui = createUi({ doc: document, win: window, session, camera, policy });
+ui.render();
+window.setInterval(ui.tick, 1000);
+
+})();
+})();
+</script>
+</body>
+</html>
