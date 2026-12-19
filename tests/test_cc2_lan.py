@@ -427,8 +427,19 @@ class StatusViewTests(unittest.TestCase):
         }, status=1, sub_status=0)
         self.assertEqual(view["position"], {"x": 1.5, "y": 2, "z": 3.25})
         self.assertEqual((view["homed_axes"], view["camera"], view["usb"], view["light"]), ("xy", True, False, 1))
-        self.assertEqual(view["fans"]["Part"]["speed"], 127.5)
+        self.assertEqual(view["fans"]["Part"], {"percent": 50, "rpm": None})
+        self.assertEqual(view["fans"]["Chamber"], {"percent": 0, "rpm": None})
         self.assertEqual(view["speed_mode"], 1)
+
+    def test_fan_speeds_are_whole_percent_of_the_printers_0_to_255_scale(self):
+        for raw, percent in ((0, 0), (127, 50), (128, 50), (255, 100), (127.5, 50), (255.0, 100), (3, 1)):
+            with self.subTest(raw=raw):
+                fan = self.view({"fans": {"fan": {"speed": raw, "rpm": 900}}}, status=1)["fans"]["Part"]
+                self.assertEqual(fan, {"percent": percent, "rpm": 900})
+        for raw in (None, "127", True, float("nan")):
+            with self.subTest(raw=raw):
+                self.assertEqual(self.view({"fans": {"fan": {"speed": raw}}}, status=1)["fans"]["Part"]["percent"], None)
+        self.assertNotIn("speed", self.view({"fans": {"fan": {"speed": 127}}}, status=1)["fans"]["Part"])
 
 
 class PrinterControlTests(unittest.TestCase):

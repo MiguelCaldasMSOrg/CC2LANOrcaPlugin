@@ -169,6 +169,7 @@ class ConnectionPage(orca.pages.PagesPluginCapabilityBase):
         self._end_reason: str | None = None
         self._running = 0
         self._controls: set[Action] = set()
+        self._z_floor = device.ZFloor()
         self._poll_now = False
         self._page_seen = monotonic()
         self._storage_dir: str | None = None
@@ -192,7 +193,6 @@ class ConnectionPage(orca.pages.PagesPluginCapabilityBase):
             "file_detail": None,
             "level_offer": None,
             "history": [],
-            "capacity": None,
             "attributes": None,
             "filament": None,
             "slicer_sync": None,
@@ -202,7 +202,6 @@ class ConnectionPage(orca.pages.PagesPluginCapabilityBase):
             "transfer_busy": False,
             "camera_phase": "stopped",
             "camera_message": "Start the camera to view the local feed.",
-            "z_jog_verified": device.Z_DIRECTION_VERIFIED,
         }
 
     def get_name(self):
@@ -387,13 +386,14 @@ class ConnectionPage(orca.pages.PagesPluginCapabilityBase):
             self._end_reason = None
             self._running = 0
             self._controls.clear()
+            self._z_floor = device.ZFloor()
             self._transfer_cancel = None
             files_to_close = [self._upload, self._download]
             self._upload = None
             self._download = None
             self._emit(
                 phase="disconnected", message=text, snapshot=None, stale=False, action_pending=False,
-                controls_pending=[], files=None, file_detail=None, level_offer=None, history=[], capacity=None,
+                controls_pending=[], files=None, file_detail=None, level_offer=None, history=[],
                 attributes=None, filament=None, slicer_sync=None, upload=None, uploaded=None, download=None,
                 transfer_busy=False,
             )
@@ -635,7 +635,7 @@ class ConnectionPage(orca.pages.PagesPluginCapabilityBase):
     def _submit(
         self, work: Work, prompt: str = "", *, control: Action | None = None, transfer_cancel: Event | None = None,
     ) -> bool:
-        """Ask for native confirmation, then run the work on its lane. Runs on the commands worker.
+        """Ask for native confirmation unless there is no prompt, then run the work on its lane. Runs on the commands worker.
 
         Pause, resume and stop use their own lane so they stay available while a transfer or a long
         acknowledgement is in progress. Everything else shares one lane, one operation at a time.
@@ -745,8 +745,6 @@ class ConnectionPage(orca.pages.PagesPluginCapabilityBase):
                 storage = jobs.storage_name(data.get("storage"))
                 path = jobs.file_path(data.get("path"), storage)
                 run = lambda session: {"file_detail": jobs.inspect_file(session, storage, path)}
-            elif name == "capacity":
-                run = lambda session: {"capacity": jobs.capacity(session)}
             elif name == "attributes":
                 run = lambda session: {"attributes": device.attributes(session)}
             elif name == "external-filament":
@@ -822,7 +820,7 @@ class ConnectionPage(orca.pages.PagesPluginCapabilityBase):
                 prompt = control.prompt
 
                 def run(session):
-                    device.execute_control(session, control, expected_job)
+                    device.execute_control(session, control, expected_job, self._z_floor)
                     changes = {"notice": "Printer acknowledged the command."}
                     if control.method == Method.RENAME:
                         changes["attributes"] = None

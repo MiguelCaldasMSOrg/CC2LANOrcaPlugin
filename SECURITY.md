@@ -29,8 +29,23 @@ Only mode. It never uses a cloud service and never falls back to WAN.
   session and is cleared when the session ends.
 - OrcaSlicer's own confirmation dialog, requested by the plugin's Python code
   and not by the web page, is required before every command that changes the
-  printer, including uploads. Only the exact answer "Yes" proceeds, and an
-  unacknowledged command is never retried automatically.
+  printer, including uploads, with two exceptions: the light buttons and a jog
+  are sent as soon as they are selected, with no dialog. For every other
+  command only the exact answer "Yes" proceeds. An unacknowledged command is
+  never retried automatically.
+- Nothing asks before a light or jog command, so these limits are what remain
+  for them. The tab can only select from the plugin's fixed set of actions,
+  and the plugin validates the parameters itself: the light is on or off, and
+  a jog is X, Y or Z by exactly -5, -1, 1 or 5 mm. Before sending, the plugin
+  reads the printer's current status and refuses unless the printer is in a
+  state that accepts the command; a jog also needs an idle printer and the
+  axis already homed. A negative Z step is also refused if it would take Z
+  below 5 mm, judged from the Z the printer reports and the Z steps the
+  plugin has already sent (the reported Z lags the motion), or if the printer
+  reports no Z. Only one operation runs at a time. The page's
+  Content-Security-Policy and the sanitized printer text (below) apply as to
+  everything else. Anything that could run script in the tab could still send
+  these two commands, within those limits.
 - Printer-supplied text is sanitized before it is stored, shown, placed in a
   dialog or used in a file name. Size, rate and time limits bound what a
   hostile or broken printer can make the plugin do.
@@ -54,10 +69,14 @@ Only mode. It never uses a cloud service and never falls back to WAN.
   letters, digits, spaces and `. _ - +`; how the firmware treats other
   characters has not been tested.
 - The plugin has been exercised against one real printer and OrcaSlicer only
-  in part (installation, status, the light, printer information, the internal
-  file list, history, the external-spool read and the camera), so behavior
-  that depends on the rest of the plugin, including storage capacity, is
+  in part (installation, status, printer information, the internal file list,
+  history, the external-spool read, the camera and the direction of 1 mm Z
+  jogs), so behavior that depends on the rest of the plugin, including
+  sending the light and jog commands without a dialog and the Z floor, is
   unverified on a real printer. See the README and the capability notes.
+- The Z floor is a software check on values the printer reports and on the
+  steps the plugin has sent. It cannot see motion the printer makes for other
+  reasons, and that Z 0 is the nozzle contact is unverified.
 
 ## Handling secrets
 

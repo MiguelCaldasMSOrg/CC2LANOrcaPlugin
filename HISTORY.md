@@ -68,9 +68,10 @@
   everything else is still tested only against simulators.
 - The printer was unreachable at first from a PC on a Wi-Fi 7 MLO connection
   (no ping and no TCP connection on ports 80, 1883 and 8080, and the PC's
-  neighbor-table entry for the printer stayed in the Probe state) and worked
-  as soon as the PC joined a non-MLO network of the same router. Recorded as
-  an observation about that setup, not as a rule.
+  neighbor-table entry for the printer never became Reachable, alternating
+  between Stale and Probe) and worked as soon as the PC joined a non-MLO
+  network of the same router. Recorded as an observation about that setup,
+  not as a rule.
 - Fixed in 0.4.1 what the first run found: OrcaSlicer asked for a broad,
   targetless file-write permission when the tab first opened, because loading
   the page imported standard-library modules whose bytecode OrcaSlicer's
@@ -111,3 +112,78 @@
 - Sanitized copies of the printer's replies (names, ids, times, serial number
   and address replaced) are now test fixtures, and tests run them through the
   whole stack, including the camera's own framing.
+
+## 2026-12-19: light and jog without a dialog, 0.4.3
+
+- On the user's decision, the light buttons and **Jog** (X, Y or Z by -5, -1,
+  1 or 5 mm) now send their command at once, without OrcaSlicer's confirmation
+  dialog. Every other command that changes the printer still asks first.
+  What still applies to these two: the fixed set of actions the tab can
+  select, validated parameters, the fresh status read and readiness check
+  before sending, the homed-axis check for jogs, one operation at a time, the
+  pending state and the result notice. The no-dialog build has been tested
+  only against simulators.
+- The Z direction was observed on the printer. In a live plugin session on
+  0.4.2 (firmware 02.02.00.03, printer already homed) the user used the
+  plugin's own Jog with 1 mm steps and saw Z -1 move the tray up toward the
+  nozzle and Z +1 move it down, as the vendor panel's convention has it. No Z
+  readings were taken and only 1 mm steps were tried. On that basis the 1 mm
+  limit on Z jogs and the "direction unverified" label and warning are gone,
+  and the tab says which way Z moves. 5 mm Z steps, the X and Y directions,
+  homing from the plugin and the no-dialog light and jog have not been
+  exercised on the printer.
+- Removed the storage capacity button and request, including the 0.4.2 reading
+  of the nested reply. A read-only probe of the printer found that `1048`
+  reports 511,647,744 bytes in total, and the same figures for every
+  `storage_media` value (`local`, `u-disk` and `sd-card`, no drive inserted);
+  that its used figure went from 18,276,352 to 32,940,032 bytes during the day
+  with no change to the file list; and that the touchscreen shows 0.3 GB used
+  of 6.3 GB. No LAN request known to the plugin returns the touchscreen's
+  figure, so a "used of total" line would mislead. The plugin sends no `1048`
+  and shows no capacity; the sanitized reply stays in the test fixtures. A
+  file count and size summary is possible future work.
+- All 221 tests pass on Python 3.14 and on OrcaSlicer's bundled Python 3.12.13
+  with `paho-mqtt==2.1.0`. The built wheel's own page was also run in a real
+  browser engine (headless Edge) against a stub of the host: no script errors,
+  and the jog and light buttons posted the expected messages, including Z by
+  -5 and 5 mm.
+
+## 2026-12-19, later: a Z floor and fan percentages, 0.4.4
+
+- A read-only status check of the printer at 00:45Z found Z at 10.33 mm. It
+  had been 97.33 mm at 00:12Z, with X and Y unchanged. That is a move of
+  -87 mm, possible only with many 5 mm negative Z steps (bed up, toward the
+  nozzle) during the user's two short sessions on 0.4.3, which sends them
+  without a dialog. If Z 0 is the nozzle contact (likely, unverified), the bed
+  was left about 10 mm below the nozzle.
+- On the user's decision ("Floor at Z 5"), a negative Z step of any size is
+  now refused, still without a dialog, when it would take Z below 5 mm, and
+  when the printer reports no Z. Positive Z steps and X and Y steps are not
+  checked. A move's acknowledgement only means the printer accepted it, and
+  the Z it reports lags the motion, so a run of quick clicks could each pass
+  a check made against the reported Z alone and together cross the floor. The
+  check therefore also counts the Z steps the plugin has already sent, using
+  the lower of that expected Z and the reported Z, until the reported Z comes
+  within 0.5 mm of it or 30 seconds have passed (just over the 25 seconds the
+  vendor panel allows a move). A step the printer rejects is not counted; one
+  that is not acknowledged is. The refusal names the current Z and the floor.
+  The floor has been tested only against simulators, including one whose
+  reported Z lags the commanded move.
+- The Fans table now shows whole percent instead of the printer's raw value,
+  and the tab no longer receives the raw value. The scale was read from the
+  Chamber fan on the real printer: set to 50 % (the plugin sends 128) it reads
+  back 127.0, and the Controller fan idles at 255.0, so the raw scale is 0 to
+  255 and percent is round(raw x 100 / 255). Only the Chamber fan has been
+  measured so far.
+- All 232 tests pass on Python 3.14 and on OrcaSlicer's bundled Python 3.12.13
+  with `paho-mqtt==2.1.0`. Each new rule was also broken on purpose in memory
+  (a floor that never refuses, one that always refuses, no memory of the steps
+  sent, a missing Z allowed, positive steps refused below the floor, a floor
+  off by a hair, a rejected step remembered, an unacknowledged step forgotten,
+  no expiry, no release on arrival, a page that does not keep the memory, and
+  a fan conversion that returns the raw value, truncates or keeps the raw
+  value) and the tests failed each time. The built wheel's own page was run in
+  a real browser engine (headless Edge) against a stub of the host: the Fans
+  table showed 50 %, 50 %, 100 %, a dash and 0 % for raw 127, 128, 255, no
+  speed and 0, no raw value or tooltip appeared, the Jog note and a refusal
+  notice showed as sent, and there were no script errors.

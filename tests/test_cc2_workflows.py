@@ -37,6 +37,37 @@ _IDLE = {
 _MAP = [{"t": 3, "canvas_id": 0, "tray_id": 2}, {"t": 0, "canvas_id": 0, "tray_id": 0}]
 
 
+def _at_z(z, homed="xyz"):
+    status = {**_IDLE, "tool_head": {"homed_axes": homed}}
+    if z is not None:
+        status["gcode_move"] = {"x": 0, "y": 0, "z": z}
+    return status
+
+
+def _jog(axis, distance):
+    return device.make_control("jog", {"axes": axis, "distance": distance})
+
+
+class _LaggingBed:
+    """A printer that accepts every step and moves the bed at once, but reports the new Z only after settle()."""
+
+    def __init__(self, z):
+        self.z = self.reported = z
+        self.moves = []
+
+    def request(self, method, params=None, **_):
+        if method == lan.Method.STATUS:
+            return _at_z(self.reported)
+        assert method == lan.Method.MOVE, method
+        self.moves.append((params["axes"], params["distance"]))
+        if params["axes"] == "z":
+            self.z += params["distance"]
+        return {}
+
+    def settle(self):
+        self.reported = self.z
+
+
 class StoredPrintTests(unittest.TestCase):
     def setUp(self):
         dummy = Mock()
@@ -250,33 +281,6 @@ class StoredPrintTests(unittest.TestCase):
         })
 
 
-class CapacityTests(unittest.TestCase):
-    @staticmethod
-    def _capacity(reply):
-        session = Mock()
-        session.request.return_value = {"error_code": 0, **reply}
-        return jobs.capacity(session)
-
-    def test_the_printer_groups_the_numbers_by_storage(self):
-        # The shape firmware 02.02.00.03 sent: the numbers sit under "internal", not at the top level.
-        self.assertEqual(
-            self._capacity({"internal": {"total_bytes": 8_000_000_000, "used_bytes": 3_000_000_000}}),
-            {"total": 8_000_000_000, "used": 3_000_000_000},
-        )
-
-    def test_flat_numbers_are_still_accepted(self):
-        self.assertEqual(self._capacity({"total_bytes": 10, "used_bytes": 1}), {"total": 10, "used": 1})
-
-    def test_numbers_that_cannot_be_right_are_refused(self):
-        for reply in (
-            {}, {"internal": {}}, {"internal": {"total_bytes": 5, "used_bytes": 6}},
-            {"internal": {"total_bytes": "8", "used_bytes": 1}}, {"internal": {"total_bytes": -1, "used_bytes": 0}},
-            {"internal": "8 GB"},
-        ):
-            with self.subTest(reply=reply), self.assertRaises(lan.ReplyError):
-                self._capacity(reply)
-
-
 class DeviceControlTests(unittest.TestCase):
     def test_external_spool_is_read_from_the_vendor_mono_filament_info_object(self):
         session = Mock()
@@ -307,24 +311,145 @@ class DeviceControlTests(unittest.TestCase):
         }
         self.assertEqual(device.attributes(session), {"name": "Bench", "model": "Centauri Carbon 2", "firmware": "01.03"})
 
-    def test_z_jogs_stay_at_one_millimetre_until_the_direction_is_verified(self):
-        for distance in (-5, 5):
-            with self.subTest(distance=distance), self.assertRaisesRegex(lan.LanError, "limited to 1 mm"):
-                device.make_control("jog", {"axes": "z", "distance": distance})
-        for distance in (-1, 1):
-            control = device.make_control("jog", {"axes": "z", "distance": distance})
-            self.assertEqual(control.params, {"axes": "z", "distance": distance})
-            self.assertIn("NOT verified", control.prompt)
-            self.assertIn("negative", control.prompt)
-        for axis in ("x", "y"):
-            control = device.make_control("jog", {"axes": axis, "distance": 5})
-            self.assertNotIn("verified", control.prompt)
+    def test_the_light_and_every_jog_step_are_sent_without_a_dialog_prompt(self):
+        for on in (True, False):
+            with self.subTest(light=on):
+                self.assertEqual(
+                    device.make_control("set-light", {"on": on}),
+                    device.Control(lan.Method.LIGHT, {"power": int(on)}, ""),
+                )
+        for axis in ("x", "y", "z"):
+            for distance in (-5, -1, 1, 5):
+                with self.subTest(axis=axis, distance=distance):
+                    self.assertEqual(
+                        device.make_control("jog", {"axes": axis, "distance": distance}),
+                        device.Control(lan.Method.MOVE, {"axes": axis, "distance": distance}, ""),
+                    )
 
-    def test_a_verified_z_direction_lifts_the_restriction(self):
-        with patch.object(device, "Z_DIRECTION_VERIFIED", True):
-            control = device.make_control("jog", {"axes": "z", "distance": 5})
-        self.assertEqual(control.params, {"axes": "z", "distance": 5})
-        self.assertNotIn("verified", control.prompt)
+    def test_jog_and_light_refuse_anything_outside_the_fixed_choices(self):
+        for distance in (0, 2, -2, 10, 5.0, True, "5", None):
+            with self.subTest(distance=distance), self.assertRaisesRegex(lan.LanError, "1 mm or 5 mm step"):
+                device.make_control("jog", {"axes": "z", "distance": distance})
+        for axis in ("e", "xy", "Z", "", None):
+            with self.subTest(axis=axis), self.assertRaisesRegex(lan.LanError, "1 mm or 5 mm step"):
+                device.make_control("jog", {"axes": axis, "distance": 1})
+        for on in (1, "true", None):
+            with self.subTest(on=on), self.assertRaisesRegex(lan.LanError, "light on or off"):
+                device.make_control("set-light", {"on": on})
+
+    def test_a_five_millimetre_z_step_is_sent_to_a_homed_axis(self):
+        for distance in (5, -5):
+            with self.subTest(distance=distance):
+                session = Mock()
+                session.request.side_effect = [_at_z(20.0), {}]
+                device.execute_control(session, _jog("z", distance))
+                self.assertEqual(session.request.call_args_list, [
+                    call(lan.Method.STATUS), call(lan.Method.MOVE, {"axes": "z", "distance": distance}),
+                ])
+
+    def test_a_negative_z_step_is_sent_only_if_it_leaves_z_at_or_above_the_floor(self):
+        self.assertEqual(device.Z_FLOOR_MM, 5)
+        for axis, z, step, sent in (
+            ("z", 10.33, -5, True), ("z", 10, -5, True), ("z", 9.99, -5, False), ("z", 6, -1, True),
+            ("z", 5.5, -1, False), ("z", 5, -1, False), ("z", 2, -1, False), ("z", 2, 1, True), ("z", 2, 5, True),
+            ("z", 12.5, 1, True), ("x", 2, -5, True), ("y", 2, -1, True),
+        ):
+            with self.subTest(axis=axis, z=z, step=step):
+                session = Mock()
+                session.request.side_effect = [_at_z(z), {}]
+                if sent:
+                    device.execute_control(session, _jog(axis, step))
+                    self.assertEqual(session.request.call_args_list[-1], call(
+                        lan.Method.MOVE, {"axes": axis, "distance": step},
+                    ))
+                else:
+                    with self.assertRaisesRegex(lan.ReplyError, "5 mm floor. No command was sent."):
+                        device.execute_control(session, _jog(axis, step))
+                    session.request.assert_called_once_with(lan.Method.STATUS)
+
+    def test_the_refusal_names_the_current_z_and_the_floor(self):
+        session = Mock()
+        session.request.return_value = _at_z(9.99)
+        with self.assertRaises(lan.ReplyError) as refused:
+            device.execute_control(session, _jog("z", -5))
+        self.assertEqual(
+            str(refused.exception),
+            "Z is 9.99 mm, so a -5 mm step would take it below the 5 mm floor. No command was sent.",
+        )
+
+    def test_a_negative_z_step_needs_a_reported_z_but_other_steps_do_not(self):
+        for axis, step, sent in (("z", -1, False), ("z", -5, False), ("z", 1, True), ("z", 5, True), ("x", -5, True)):
+            with self.subTest(axis=axis, step=step):
+                session = Mock()
+                session.request.side_effect = [_at_z(None), {}]
+                if sent:
+                    device.execute_control(session, _jog(axis, step))
+                    self.assertEqual(session.request.call_args_list[-1].args[0], lan.Method.MOVE)
+                else:
+                    with self.assertRaisesRegex(lan.ReplyError, "^The printer did not report Z. No command was sent.$"):
+                        device.execute_control(session, _jog(axis, step))
+                    session.request.assert_called_once_with(lan.Method.STATUS)
+
+    def test_quick_steps_cannot_pass_the_floor_while_the_reported_z_lags(self):
+        bed, floor, refusals = _LaggingBed(17.33), device.ZFloor(), []
+        for _ in range(8):
+            try:
+                device.execute_control(bed, _jog("z", -5), "", floor)
+            except lan.ReplyError as error:
+                refusals.append(str(error))
+        self.assertEqual(bed.moves, [("z", -5), ("z", -5)])
+        self.assertAlmostEqual(bed.z, 7.33)
+        self.assertEqual(refusals, [
+            "Z is 17.33 mm and should reach 7.33 mm once the moves already sent finish, "
+            "so a -5 mm step would take it below the 5 mm floor. No command was sent.",
+        ] * 6)
+
+    def test_the_guard_lets_go_once_the_reported_z_has_caught_up(self):
+        bed, floor = _LaggingBed(12.0), device.ZFloor()
+        device.execute_control(bed, _jog("z", -5), "", floor)
+        with self.assertRaisesRegex(lan.ReplyError, "should reach 7.00 mm"):
+            device.execute_control(bed, _jog("z", -5), "", floor)
+        bed.settle()
+        device.execute_control(bed, _jog("z", -1), "", floor)
+        self.assertEqual(bed.moves, [("z", -5), ("z", -1)])
+
+    def test_a_bed_that_arrives_close_to_where_the_steps_led_is_not_described_as_still_moving(self):
+        bed, floor = _LaggingBed(12.0), device.ZFloor()
+        device.execute_control(bed, _jog("z", -5), "", floor)
+        bed.reported = 7.3
+        with self.assertRaises(lan.ReplyError) as refused:
+            device.execute_control(bed, _jog("z", -5), "", floor)
+        self.assertEqual(
+            str(refused.exception),
+            "Z is 7.30 mm, so a -5 mm step would take it below the 5 mm floor. No command was sent.",
+        )
+
+    def test_the_guard_forgets_steps_that_never_show_in_the_reported_z(self):
+        clock = [1000.0]
+        bed, floor = _LaggingBed(12.0), device.ZFloor()
+        with patch.object(device, "monotonic", lambda: clock[0]):
+            device.execute_control(bed, _jog("z", -5), "", floor)
+            with self.assertRaisesRegex(lan.ReplyError, "5 mm floor"):
+                device.execute_control(bed, _jog("z", -5), "", floor)
+            clock[0] += 29
+            with self.assertRaisesRegex(lan.ReplyError, "5 mm floor"):
+                device.execute_control(bed, _jog("z", -5), "", floor)
+            clock[0] += 2
+            device.execute_control(bed, _jog("z", -5), "", floor)
+        self.assertEqual(bed.moves, [("z", -5), ("z", -5)])
+
+    def test_only_a_step_the_printer_refused_is_forgotten(self):
+        floor = device.ZFloor()
+        session = Mock()
+        session.request.side_effect = [_at_z(12.0), lan.rejection(1027)]
+        with self.assertRaises(lan.PrinterRejected):
+            device.execute_control(session, _jog("z", -5), "", floor)
+        session.request.side_effect = [_at_z(12.0), lan.ReplyTimeout()]
+        with self.assertRaisesRegex(lan.ReplyError, "did not acknowledge"):
+            device.execute_control(session, _jog("z", -5), "", floor)
+        session.request.side_effect = [_at_z(12.0), {}]
+        with self.assertRaisesRegex(lan.ReplyError, "should reach 7.00 mm"):
+            device.execute_control(session, _jog("z", -5), "", floor)
 
     def test_bounded_heaters_and_fans_use_the_vendor_lan_shape(self):
         session = Mock()

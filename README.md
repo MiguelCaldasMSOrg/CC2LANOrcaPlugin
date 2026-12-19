@@ -6,22 +6,23 @@ printer's local network interface rather than Elegoo Cloud.
 **Status: partly tested on real hardware.** Confirmed with OrcaSlicer 2.5.4 on
 Windows and a real Centauri Carbon 2 (firmware 02.02.00.03): installation, the
 tab, the permission prompts, live status of an idle printer (it matches the
-touchscreen), the light control with its confirmation, printer information,
-the internal file list, print history, the external-spool read (so far only of
-an unset holder) and the camera. Not yet confirmed on real hardware: reading
-the storage capacity, every other control, Canvas operations, USB storage,
-uploads, printing and time-lapses. They have been tested only against a
-simulated CC2 and a stub of OrcaSlicer's embedded plugin API, so treat them as
-unverified. Try it first with the printer idle, the plate clear and the
-printer's own Stop within reach, and see the
+touchscreen), the direction of 1 mm Z jogs, printer information, the internal
+file list, print history, the external-spool read (only of an unset holder)
+and the camera. Not yet confirmed on real hardware: the light and jog buttons
+sending their command without a dialog (including 5 mm Z steps, the X and Y
+directions and the Z floor), homing, every other control, Canvas operations,
+USB storage, uploads, printing and time-lapses. They have been tested only
+against a simulated CC2 and a stub of OrcaSlicer's embedded plugin API, so
+treat them as unverified. Try it first with the printer idle, the plate clear
+and the printer's own Stop within reach, and see the
 [physical verification checklist](docs/lan-capabilities.md#physical-verification)
 for what has been confirmed.
 
-Use **CC2 LAN** to upload sliced files, inspect printer storage, map each
-sliced tool to a Canvas tray, and explicitly start a print. The tab includes
-live printer status, pause/resume/stop, heater/fan/light/speed controls,
-homing/jogging and calibration, external spool and Canvas controls, print
-history, and camera and time-lapse access on supported firmware.
+Use **CC2 LAN** to upload sliced files, browse the files in printer storage,
+map each sliced tool to a Canvas tray, and explicitly start a print. The tab
+includes live printer status, pause/resume/stop, heater/fan/light/speed
+controls, homing/jogging and calibration, external spool and Canvas controls,
+print history, and camera and time-lapse access on supported firmware.
 
 The plugin can match a Canvas tray's material to an existing OrcaSlicer
 filament preset and assign it to a project slot with confirmation. It does
@@ -35,7 +36,7 @@ for project milestones and [LICENSE](LICENSE) for the Unlicense.
 ## Install in OrcaSlicer
 
 1. Build the wheel with the command in the development section below; it is
-   written to `dist/cc2_lan_orca_plugin-0.4.2-py3-none-any.whl`. If an earlier
+   written to `dist/cc2_lan_orca_plugin-0.4.4-py3-none-any.whl`. If an earlier
    CC2 LAN plugin is installed, **uninstall it first**. OrcaSlicer derives a
    plugin's identity from the wheel's file name, so two versions are two
    plugins that cannot both be active, and installing a plugin again resets
@@ -83,18 +84,28 @@ number, use a proxy, follow redirects, or send discovery broadcasts.
 
 - **Safety.** Every command that changes the printer first asks for
   OrcaSlicer's own confirmation dialog and proceeds only on **Yes**. That
-  includes uploading a file, and the dialog lists what will be sent. A
-  command that is not acknowledged is reported, never retried.
+  includes uploading a file, and the dialog lists what will be sent. The
+  exceptions are the light buttons and **Jog**, which send their command at
+  once. A command that is not acknowledged is reported, never retried.
 - **Responsiveness.** Status refreshes every 5 seconds, and one missed reply
   is not an error (three in a row end the session; the heading shows "not
   updating" meanwhile). Pause, resume and stop stay available while another
   operation or a file transfer is waiting for the printer.
 - **Status.** Besides the job, temperatures, fans and Canvas, the tab shows
   the printer's raw state and sub-state codes, the filament sensor, and any
-  fault codes the printer reports (for example filament runout).
-- **Z jogging.** The Z direction has not been confirmed on a printer, so Z
-  jogs are limited to 1 mm and labelled as unverified. Jog with the nozzle
-  clear of the plate and compare the Z position shown before and after.
+  fault codes the printer reports (for example filament runout). Fan speeds
+  are shown as whole percent; the printer reports them on a 0 to 255 scale,
+  which has been measured on the Chamber fan only.
+- **Light and jogging.** The light buttons and **Jog** send their command at
+  once, with no dialog. A jog needs an idle printer with the axis homed, and
+  its step is -5, -1, 1 or 5 mm on X, Y or Z. A negative Z step moves the bed
+  up, toward the nozzle, and a positive one moves it down. A negative Z step
+  is refused when it would take Z below 5 mm, whatever its size, and when the
+  printer reports no Z (Z 0 is believed to be the nozzle contact, which is
+  unverified). The check uses the Z the printer reports together with the Z
+  steps the plugin has just sent, because the reported Z lags the motion.
+  Positive Z steps and X and Y steps are not checked. Still make sure the
+  nozzle and plate are clear before jogging.
 - **Material metadata.** The editor offers Elegoo's own filament list and
   derives the type, code and temperature range from your choice, as Elegoo's
   web panel does.

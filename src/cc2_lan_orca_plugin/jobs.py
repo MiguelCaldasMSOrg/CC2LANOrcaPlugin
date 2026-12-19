@@ -100,17 +100,6 @@ def list_files(session: MqttSession, payload: dict) -> dict:
     }
 
 
-def capacity(session: MqttSession) -> dict:
-    result = session.request(Method.CAPACITY)
-    # Firmware 02.02.00.03 groups the numbers by storage ({"internal": {...}}); a flat reply is still accepted.
-    figures = result.get("internal") if isinstance(result.get("internal"), dict) else result
-    total = _unsigned(figures.get("total_bytes"))
-    used = _unsigned(figures.get("used_bytes"))
-    if total is None or used is None or used > total:
-        raise ReplyError("The printer did not return valid storage capacity.")
-    return {"total": total, "used": used}
-
-
 def _print_tools(raw: object) -> list[dict] | None:
     if not isinstance(raw, list) or not 1 <= len(raw) <= 16:
         return None

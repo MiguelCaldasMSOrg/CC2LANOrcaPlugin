@@ -20,7 +20,7 @@ from unittest.mock import patch
 
 import support  # installs the strict stand-in for OrcaSlicer's orca module; must come first
 import cc2_lan_orca_plugin as package
-from cc2_lan_orca_plugin import camera, jobs, lan, materials, net, page, telemetry, transfer
+from cc2_lan_orca_plugin import camera, device, jobs, lan, materials, net, page, telemetry, transfer
 from cc2_lan_orca_plugin.lan import Method
 
 _PANEL = Path(package.__file__).with_name("panel.html").read_text(encoding="utf-8")
@@ -463,7 +463,7 @@ class LaneTests(PageTestCase):
         tab, session = self.printing_tab()
         release = session.blockers[Method.LIGHT] = Event()
         self.addCleanup(release.set)
-        support.host.dialogs.answers = ["yes", "yes"]
+        support.host.dialogs.answers = ["yes"]
         support.deliver(tab, {"action": "operation", "operation": "set-light", "on": True})
         support.wait_until(lambda: Method.LIGHT in session.methods(), message="the light request to wait")
         self.assertTrue(tab._state["action_pending"])
@@ -503,7 +503,6 @@ class LaneTests(PageTestCase):
         tab = self.new_tab()
         support.deliver(tab, {"action": "connect", "address": printer.address, "accessCode": printer.code})
         support.wait_until(lambda: tab.states and tab.last_state["phase"] == "connected", 5, "connection")
-        support.host.dialogs.answers = ["yes"]
         support.deliver(tab, {"action": "operation", "operation": "set-light", "on": True})
         support.wait_until(lambda: printer.count(1029) == 1, message="the light request")
         before = printer.count(1002)
@@ -582,8 +581,8 @@ class LaneTests(PageTestCase):
             return "no"
 
         support.host.dialogs.answers = [hold, "yes"]
-        support.deliver(tab, {"action": "operation", "operation": "set-light", "on": True})
-        support.wait_until(opened.is_set, message="the light dialog to open")
+        support.deliver(tab, _operation("set-fan", fan="fan", value=50))
+        support.wait_until(opened.is_set, message="the fan dialog to open")
         support.deliver(tab, {"action": "stop"})
         support.wait_until(lambda: Method.STOP in session.methods(), message="stop to reach the printer")
         self.assertEqual(
@@ -591,7 +590,7 @@ class LaneTests(PageTestCase):
         )
         answer.set()
         support.settle(tab)
-        self.assertNotIn(Method.LIGHT, session.methods())
+        self.assertNotIn(Method.FANS, session.methods())
 
     def test_confirmed_work_does_not_run_once_its_session_has_ended(self):
         tab = self.connected_tab(support.FakeSession())
@@ -600,6 +599,38 @@ class LaneTests(PageTestCase):
         cancel.set()
         tab._execute(work, tab._session, cancel, None)
         self.assertEqual((ran, released), ([], [True]))
+
+
+class ZFloorPageTests(PageTestCase):
+    """The floor holds on the page's own path: no dialog, one click at a time, and a reported Z that lags."""
+
+    def test_quick_negative_z_clicks_stop_at_the_floor_and_a_positive_step_still_goes_through(self):
+        bed = {"z": 17.33, "reported": 17.33, "moves": []}
+
+        def status(_params):
+            return {**support.IDLE_STATUS, "gcode_move": {"x": 0, "y": 0, "z": bed["reported"]}}
+
+        def move(params):
+            bed["moves"].append(params["distance"])
+            bed["z"] += params["distance"]
+            return {}
+
+        session = support.FakeSession({Method.STATUS: status, Method.MOVE: move})
+        tab = self.connected_tab(session, telemetry.read_snapshot(session))
+        notices = []
+        for _ in range(6):
+            support.deliver(tab, _operation("jog", axes="z", distance=-5))
+            support.settle(tab)
+            notices.append(tab.last_state["notice"])
+        self.assertEqual(bed["moves"], [-5, -5])
+        self.assertGreaterEqual(bed["z"], device.Z_FLOOR_MM)
+        self.assertEqual(notices[:2], ["Printer acknowledged the command."] * 2)
+        self.assertTrue(all("below the 5 mm floor. No command was sent." in notice for notice in notices[2:]))
+        self.assertEqual(support.host.dialogs.calls, [])
+        support.deliver(tab, _operation("jog", axes="z", distance=5))
+        support.settle(tab)
+        self.assertEqual(bed["moves"], [-5, -5, 5])
+        self.assertFalse(tab._state["action_pending"])
 
 
 def _idle(**canvas):
@@ -618,10 +649,11 @@ _HISTORY_ROW = {
 }
 _MATERIAL = {"brand": "Elegoo", "name": "PLA Basic", "color": "#ef9797"}
 _READ_ONLY = frozenset({
-    Method.ATTRIBUTES, Method.STATUS, Method.HISTORY, Method.FILES, Method.FILE_DETAIL, Method.CAPACITY,
+    Method.ATTRIBUTES, Method.STATUS, Method.HISTORY, Method.FILES, Method.FILE_DETAIL,
     Method.EXTERNAL_FILAMENT, Method.CANVAS, Method.CAMERA_URL,
 })
 _WRITES = frozenset(Method) - _READ_ONLY
+_NO_DIALOG = frozenset({"light", "jog"})
 _ODD_ANSWERS = ("no", "cancel", None, True, 1, "Yes", "YES", " yes", "ok", ["yes"], RuntimeError("closing"), ValueError("odd"))
 
 
@@ -667,7 +699,7 @@ def _scenarios():
 
 
 class ConfirmationMatrixTests(PageTestCase):
-    """Every write the page can send needs the native dialog's exact answer "yes"."""
+    """Every write the page can send needs the native dialog's exact answer "yes", except the light and a jog."""
 
     def scenario_tab(self, status):
         session = support.FakeSession({
@@ -696,6 +728,8 @@ class ConfirmationMatrixTests(PageTestCase):
     def test_yes_sends_exactly_one_write_after_exactly_one_dialog_off_the_ui_thread(self):
         for scenario in _scenarios():
             name, _, _, method = scenario
+            if name in _NO_DIALOG:
+                continue
             with self.subTest(scenario=name):
                 tab, _, writes = self.run_scenario(scenario, "yes")
                 self.assertEqual(writes, [method])
@@ -707,6 +741,8 @@ class ConfirmationMatrixTests(PageTestCase):
 
     def test_anything_but_yes_sends_nothing_and_leaves_no_stuck_state(self):
         for scenario in _scenarios():
+            if scenario[0] in _NO_DIALOG:
+                continue
             for answer in ("no", *_ODD_ANSWERS):
                 with self.subTest(scenario=scenario[0], answer=answer):
                     tab, _, writes = self.run_scenario(scenario, answer)
@@ -715,8 +751,37 @@ class ConfirmationMatrixTests(PageTestCase):
                     self.assertFalse(tab._state["action_pending"])
                     self.assertEqual(tab._state["controls_pending"], [])
 
+    def test_the_light_and_a_jog_are_sent_at_once_without_a_dialog(self):
+        for scenario in _scenarios():
+            name, _, _, method = scenario
+            if name not in _NO_DIALOG:
+                continue
+            with self.subTest(scenario=name):
+                # "no" is what a dialog would have been answered with, so one that opened would stop the write.
+                tab, session, writes = self.run_scenario(scenario, "no")
+                self.assertEqual(support.host.dialogs.calls, [])
+                self.assertEqual(writes, [method])
+                self.assertEqual(session.methods(), [Method.STATUS, method])
+                self.assertEqual(tab.last_state["notice"], "Printer acknowledged the command.")
+                self.assertFalse(tab._state["action_pending"])
+
+    def test_the_light_and_a_jog_still_wait_for_a_ready_printer(self):
+        homing = _status(support.IDLE_STATUS, machine_status={"status": 10, "sub_status": 2801})
+        for name, message in (
+            ("light", _operation("set-light", on=True)), ("jog", _operation("jog", axes="x", distance=1)),
+        ):
+            with self.subTest(scenario=name):
+                tab, session = self.scenario_tab(homing)
+                support.host.dialogs.calls.clear()
+                support.deliver(tab, message)
+                support.settle(tab)
+                self.assertEqual(support.host.dialogs.calls, [])
+                self.assertEqual(session.methods(), [Method.STATUS])
+                self.assertNotIn(tab.last_state["notice"], ("", "Printer acknowledged the command."))
+                self.assertFalse(tab._state["action_pending"])
+
     def test_the_page_recovers_after_a_dialog_failure(self):
-        scenario = _scenarios()[7]
+        scenario = next(scenario for scenario in _scenarios() if scenario[0] == "fan")
         tab, session = self.scenario_tab(scenario[2])
         support.host.dialogs.answers = [ValueError("odd"), "yes"]
         support.deliver(tab, scenario[1])
@@ -724,19 +789,19 @@ class ConfirmationMatrixTests(PageTestCase):
         self.assertEqual(tab.last_state["notice"], "OrcaSlicer could not confirm the command.")
         support.deliver(tab, scenario[1])
         support.settle(tab)
-        self.assertEqual([call.method for call in session.calls if call.method in _WRITES], [Method.LIGHT])
+        self.assertEqual([call.method for call in session.calls if call.method in _WRITES], [Method.FANS])
 
     def test_reads_never_ask_for_confirmation(self):
         session = support.FakeSession({
             Method.STATUS: support.IDLE_STATUS, Method.FILES: {"file_list": [], "total": 0},
-            Method.FILE_DETAIL: _FILE_DETAIL, Method.CAPACITY: {"internal": {"total_bytes": 10, "used_bytes": 1}},
+            Method.FILE_DETAIL: _FILE_DETAIL,
             Method.ATTRIBUTES: {"hostname": "x"}, Method.EXTERNAL_FILAMENT: {"mono_filament_info": {}},
             Method.HISTORY: {"history_task_list": []},
         })
         tab = self.connected_tab(session, telemetry.read_snapshot(session))
         for message in (
             _operation("list-files", storage="local", offset=0), _operation("inspect-file", storage="local", path="plate.gcode"),
-            _operation("capacity"), _operation("attributes"), _operation("external-filament"), _operation("history"),
+            _operation("attributes"), _operation("external-filament"), _operation("history"),
         ):
             support.deliver(tab, message)
             support.settle(tab)
@@ -1172,12 +1237,6 @@ class StartPrintTests(PageTestCase):
         self.assertIn("Forced bed leveling", tab.last_state["notice"])
 
 
-class ZJogStateTests(PageTestCase):
-    def test_the_page_is_told_that_the_z_direction_is_unverified(self):
-        self.assertIs(self.new_tab()._state["z_jog_verified"], False)
-        self.assertIn('id="z-warning"', _PANEL)
-
-
 class PermissionFlowTests(PageTestCase):
     def printer_at_loopback_alias(self):
         try:
@@ -1364,6 +1423,20 @@ class ContractTests(PageTestCase):
                           r"new Function", r"\son[a-z]+=", r"javascript:", r"<iframe", r"\.open\(", r"target="):
             with self.subTest(pattern=forbidden):
                 self.assertIsNone(re.search(forbidden, _PANEL))
+
+    def test_there_is_no_storage_capacity_request(self):
+        self.assertNotIn(1048, [int(method) for method in Method])
+        self.assertNotIn("capacity", _PANEL.lower())
+        session = support.FakeSession({Method.STATUS: support.IDLE_STATUS})
+        tab = self.connected_tab(session, telemetry.read_snapshot(session))
+        session.calls.clear()
+        support.deliver(tab, _operation("capacity"))
+        support.settle(tab)
+        self.assertEqual(tab.last_state["notice"], "That printer operation is not supported.")
+        self.assertEqual(session.calls, [])
+
+    def test_the_jog_note_names_the_floor_the_code_enforces(self):
+        self.assertIn(f"A negative Z step is refused when it would take Z below {device.Z_FLOOR_MM} mm.", _PANEL)
 
 
 class PolicyTests(PageTestCase):

@@ -183,7 +183,7 @@ class PacingTests(SessionTestCase):
                     session.request(method)
 
             for method, urgent in (
-                (lan.Method.STATUS, False), (lan.Method.CAPACITY, False), (lan.Method.ATTRIBUTES, False),
+                (lan.Method.STATUS, False), (lan.Method.HISTORY, False), (lan.Method.ATTRIBUTES, False),
                 (lan.Method.PAUSE, True),
             ):
                 threads.append(Thread(target=call, args=(method, urgent), daemon=True))
@@ -192,7 +192,7 @@ class PacingTests(SessionTestCase):
             for thread in threads:
                 thread.join(8)
         order = [method for _, method, _ in self.printer.requests]
-        self.assertEqual(order, [1021, 1002, 1048, 1001])
+        self.assertEqual(order, [1021, 1002, 1036, 1001])
         # The gaps are measured on the fake printer's thread, so they allow for it being descheduled briefly.
         times = [moment for moment, _, _ in self.printer.requests]
         for earlier, later in zip(times, times[1:]):

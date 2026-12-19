@@ -1,14 +1,20 @@
 import re
 from dataclasses import dataclass
+from time import monotonic
 
-from .lan import LanError, Method, MqttSession, ReplyError, ReplyTimeout
+from .lan import LanError, Method, MqttSession, PrinterRejected, ReplyError, ReplyTimeout
 from .materials import FILAMENTS
 from .telemetry import not_ready_reason, read_snapshot
 from .text import clean_text
 
-# Elegoo's own panel sends a negative distance for "Z up" (bed raised toward the nozzle). That
-# direction has not been confirmed on a printer, so Z jogs stay at 1 mm until this is set to True.
-Z_DIRECTION_VERIFIED = False
+# The user's decision: a negative Z step (bed up, toward the nozzle) may not take Z below this many
+# millimetres. Z 0 is believed to be the nozzle contact, which is unverified.
+Z_FLOOR_MM = 5
+# A move is acknowledged when the printer accepts it, and the Z it reports lags the motion. The steps
+# already sent count until the reported Z gets there, or for a little longer than the 25 s the vendor
+# panel allows a move.
+_Z_HOLD_SECONDS = 30.0
+_Z_ARRIVED_MM = 0.5
 _TEXT_PUNCTUATION = " _.-+"
 _SPEED_NAMES = ("Silent", "Balanced", "Sport", "Ludicrous")
 _BUSY_ALLOWED = {Method.LIGHT, Method.TEMPERATURE, Method.FANS}
@@ -30,7 +36,44 @@ _SIMPLE_REQUESTS = {
 class Control:
     method: Method
     params: dict
+    # The question OrcaSlicer's dialog asks. Empty means no dialog: only the light and a jog are sent that way.
     prompt: str
+
+
+class ZFloor:
+    """Where the Z steps already sent will leave the bed, until the reported Z has got there.
+
+    Quick steps are checked against that and not only against the Z the printer reports, which lags the
+    motion: each of them would otherwise see the same Z, and together they could pass the floor.
+    """
+
+    def __init__(self) -> None:
+        self._expected: float | None = None
+        self._until = 0.0
+
+    def start(self, reported: int | float | None, step: int) -> float | None:
+        """Refuse a step that would cross the floor, else return where the bed will be once earlier steps are done."""
+        if reported is None:
+            if step < 0:
+                raise ReplyError("The printer did not report Z. No command was sent.")
+            return self._expected if monotonic() < self._until else None
+        if self._expected is not None and (
+            monotonic() >= self._until or abs(reported - self._expected) <= _Z_ARRIVED_MM
+        ):
+            self._expected = None
+        after = reported if self._expected is None else self._expected
+        if step < 0 and min(reported, after) + step < Z_FLOOR_MM:
+            where = f"Z is {reported:.2f} mm"
+            if after < reported:
+                where += f" and should reach {after:.2f} mm once the moves already sent finish"
+            raise ReplyError(
+                f"{where}, so a {step:+} mm step would take it below the {Z_FLOOR_MM} mm floor. No command was sent."
+            )
+        return after
+
+    def sent(self, after: float | None, step: int) -> None:
+        self._expected = None if after is None else after + step
+        self._until = monotonic() + _Z_HOLD_SECONDS
 
 
 def _bounded_int(value: object, low: int, high: int, label: str) -> int:
@@ -92,7 +135,7 @@ def make_control(action: str, data: dict) -> Control:
         on = data.get("on")
         if type(on) is not bool:
             raise LanError("Choose light on or off.")
-        return Control(Method.LIGHT, {"power": int(on)}, f"Turn the chamber light {'on' if on else 'off'}?")
+        return Control(Method.LIGHT, {"power": int(on)}, "")
     if action == "set-speed":
         mode = _bounded_int(data.get("mode"), 0, 3, "Speed mode")
         return Control(
@@ -110,15 +153,7 @@ def make_control(action: str, data: dict) -> Control:
         distance = data.get("distance")
         if axis not in ("x", "y", "z") or type(distance) is not int or distance not in (-5, -1, 1, 5):
             raise LanError("Choose a 1 mm or 5 mm step on X, Y, or Z.")
-        prompt = f"Move {axis.upper()} {distance:+} mm?"
-        if axis == "z" and not Z_DIRECTION_VERIFIED:
-            if abs(distance) != 1:
-                raise LanError("Z jogs are limited to 1 mm until the Z direction is verified on this printer.")
-            prompt += (
-                " The Z direction is NOT verified on this printer: Elegoo's own controls send a negative"
-                " value to raise the bed toward the nozzle. Keep the nozzle clear of the plate and watch the machine."
-            )
-        return Control(Method.MOVE, {"axes": axis, "distance": distance}, prompt)
+        return Control(Method.MOVE, {"axes": axis, "distance": distance}, "")
     if action == "rename":
         name = _text(data.get("name"), limit=32, label="printer name")
         return Control(Method.RENAME, {"hostname": name}, f"Rename the printer to {name}?")
@@ -144,7 +179,9 @@ def make_control(action: str, data: dict) -> Control:
     raise LanError("That printer operation is not supported.")
 
 
-def execute_control(session: MqttSession, control: Control, expected_job: str = "") -> None:
+def execute_control(
+    session: MqttSession, control: Control, expected_job: str = "", z_floor: ZFloor | None = None,
+) -> None:
     method = control.method
     snapshot = read_snapshot(session, include_canvas=method in _CANVAS_METHODS or method in (Method.FEED, Method.RETRACT))
     state = snapshot["state_code"]
@@ -165,6 +202,11 @@ def execute_control(session: MqttSession, control: Control, expected_job: str = 
 
     if method == Method.MOVE and control.params["axes"] not in snapshot["homed_axes"]:
         raise ReplyError("Home the selected axis before jogging it.")
+    z_jog = method == Method.MOVE and control.params["axes"] == "z"
+    if z_jog:
+        if z_floor is None:
+            z_floor = ZFloor()
+        z_after = z_floor.start(snapshot["position"]["z"], control.params["distance"])
     if method in _CANVAS_METHODS:
         canvas = snapshot["canvas"]
         pair = control.params["canvas_id"], control.params["tray_id"]
@@ -186,10 +228,18 @@ def execute_control(session: MqttSession, control: Control, expected_job: str = 
             for unit in canvas["units"]
         ):
             raise ReplyError("A Canvas tray is active; use the Canvas load/unload controls.")
+    may_move = z_jog
     try:
         session.request(method, control.params)
+    except PrinterRejected:
+        may_move = False
+        raise
     except ReplyTimeout:
         raise ReplyError("The printer did not acknowledge the control. Check it before trying again.") from None
+    finally:
+        # An acknowledged step, or one the printer may still carry out, moves the bed after this returns.
+        if may_move:
+            z_floor.sent(z_after, control.params["distance"])
 
 
 def attributes(session: MqttSession) -> dict:

@@ -49,7 +49,7 @@ class RealReplyTests(unittest.TestCase):
         self.printer.handlers.update({
             lan.Method.ATTRIBUTES: _reply(REPLIES["1001"]), lan.Method.STATUS: _reply(REPLIES["1002"]),
             lan.Method.CANVAS: _reply(REPLIES["2005"]), lan.Method.EXTERNAL_FILAMENT: _reply(REPLIES["1061"]),
-            lan.Method.CAPACITY: _reply(REPLIES["1048"]), lan.Method.CAMERA_URL: _reply(REPLIES["1042"]),
+            lan.Method.CAMERA_URL: _reply(REPLIES["1042"]),
             lan.Method.HISTORY: _reply(REPLIES["1036"]), lan.Method.FILES: _file_page,
             lan.Method.FILE_DETAIL: _file_detail,
         })
@@ -103,9 +103,6 @@ class RealReplyTests(unittest.TestCase):
             "brand": "", "filament_name": "", "filament_code": "", "filament_type": "", "filament_color": "",
             "min_nozzle_temp": 0, "max_nozzle_temp": 0,
         })
-
-    def test_capacity_arrives_grouped_under_internal(self):
-        self.assertEqual(jobs.capacity(self.session), {"total": 511647744, "used": 18276352})
 
     def test_history_with_frames_that_have_not_been_rendered_into_a_video(self):
         rows = jobs.history(self.session)

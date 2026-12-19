@@ -105,13 +105,11 @@
       <button>Home</button>
     </form>
     <form data-form="jog">
-      <label>Jog axis <select name="axes"><option value="z">Z (direction unverified)</option><option value="x">X</option><option value="y">Y</option></select></label>
+      <label>Jog axis <select name="axes"><option value="z">Z</option><option value="x">X</option><option value="y">Y</option></select></label>
       <label>Step (mm) <select name="distance"><option>-5</option><option>-1</option><option selected>1</option><option>5</option></select></label>
       <button>Jog</button>
     </form>
-    <p id="z-warning" class="warning" hidden>The Z direction is not verified on this printer. Elegoo's own controls send a
-      negative step to raise the bed toward the nozzle. Use 1 mm steps with the nozzle clear of the plate, watch the
-      machine, and compare the Z position shown above before and after the move.</p>
+    <p class="secondary">A negative Z step moves the bed up, toward the nozzle; a positive Z step moves it down. A negative Z step is refused when it would take Z below 5 mm.</p>
     <div class="controls">
       <button data-operation="level">Bed leveling</button>
       <button data-operation="vibration">Vibration calibration</button>
@@ -167,9 +165,7 @@
       <label>Storage <select id="storage"><option value="local">Internal</option><option value="u-disk">USB</option></select></label>
       <label>USB folder <input id="folder" value="/" disabled></label>
       <button>List files</button>
-      <button type="button" data-operation="capacity">Storage capacity</button>
     </form>
-    <p id="capacity" class="secondary"></p>
     <p id="file-page" class="secondary"></p>
     <div class="controls"><button id="previous-files" disabled>Previous</button><button id="more-files" disabled>Next</button></div>
     <div class="canvas"><table>
@@ -396,7 +392,6 @@ function renderFiles(state, disabled) {
     ui("inspect-upload").disabled = disabled;
     ui("previous-files").disabled = disabled || !files || files.offset === 0;
     ui("more-files").disabled = disabled || !files?.more;
-    ui("capacity").textContent = state.capacity ? `Used ${state.capacity.used.toLocaleString()} of ${state.capacity.total.toLocaleString()} bytes` : "";
     ui("file-page").textContent = files ? `${files.storage} ${files.folder} \u00b7 Page ${fileOffsets.length + 1}` : "";
     populate("files", (files?.entries || []).map(file => [
         file.folder ? `${file.name}/` : file.name, value(file.size), value(file.layers),
@@ -477,14 +472,6 @@ function renderSync(state, disabled) {
 function updateMappingVisibility() {
     ui("tool-mapping").hidden = !ui("use-canvas").checked;
     for (const select of ui("tool-mapping").querySelectorAll("select")) select.required = ui("use-canvas").checked;
-}
-
-function updateJog() {
-    const form = document.querySelector('[data-form="jog"]');
-    const unverified = form.elements.axes.value === "z" && current?.z_jog_verified !== true;
-    ui("z-warning").hidden = !unverified;
-    for (const item of form.elements.distance.options) item.disabled = unverified && Math.abs(Number(item.value)) !== 1;
-    if (form.elements.distance.selectedOptions[0]?.disabled) form.elements.distance.value = "1";
 }
 
 async function feedUpload(stage) {
@@ -605,7 +592,7 @@ orca.onMessage(state => {
         const waiting = printControl ? (action === "stop" ? pendingControls.includes("stop") : pendingControls.length > 0) : disabled;
         button.disabled = !snapshot || waiting || !snapshot.actions.includes(action);
     }
-    for (const input of document.querySelectorAll("[data-operation], [data-form] button, #material-form button, #files-form button:not([data-operation]), #upload-form button:not(#cancel-transfer), #upload-file")) {
+    for (const input of document.querySelectorAll("[data-operation], [data-form] button, #material-form button, #files-form button, #upload-form button:not(#cancel-transfer), #upload-file")) {
         input.disabled = disabled;
     }
     ui("cancel-transfer").disabled = !(state.upload || state.transfer_busy);
@@ -624,7 +611,7 @@ orca.onMessage(state => {
     populate("temperatures", Object.entries(snapshot.temperatures).map(([label, sensor]) =>
         [label, value(sensor.current, " \u00b0C"), value(sensor.target, " \u00b0C")]), "No temperature data", 3);
     populate("fans", Object.entries(snapshot.fans).map(([label, fan]) =>
-        [label, value(fan.speed), value(fan.rpm)]), "No fan data", 3);
+        [label, value(fan.percent, " %"), value(fan.rpm)]), "No fan data", 3);
     const position = ["x", "y", "z"].map(axis => `${axis.toUpperCase()} ${value(snapshot.position[axis], " mm")}`);
     const sensor = snapshot.filament_detected === true ? "filament present" : snapshot.filament_detected === false ? "no filament" : "\u2014";
     ui("hardware").textContent = `${position.join(" \u00b7 ")} \u00b7 Light: ${value(snapshot.light)} \u00b7 Speed mode: ${value(snapshot.speed_mode)} (as reported)`
@@ -639,7 +626,6 @@ orca.onMessage(state => {
         ? [state.filament.brand, state.filament.filament_name, state.filament.filament_code].filter(Boolean).join(" \u00b7 ") : "";
     renderFiles(state, disabled);
     renderSync(state, disabled);
-    updateJog();
     if (previousFilament !== state.filament && ui("material-slot").value === "external" && state.filament
         && JSON.stringify(previousFilament) !== JSON.stringify(state.filament)) showMaterial();
 });
@@ -753,7 +739,6 @@ ui("print-form").onsubmit = event => {
 ui("start-forced").onclick = () => {
     if (ui("print-form").reportValidity()) startPrint(true);
 };
-document.querySelector('[data-form="jog"]').addEventListener("change", updateJog);
 setInterval(() => orca.postMessage({action: "alive"}), 5000);
 orca.postMessage({action: "ready"});
 </script>

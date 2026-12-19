@@ -74,6 +74,12 @@ def _number(value: object) -> int | float | None:
     return _integer(value)
 
 
+def _fan_percent(value: object) -> int | None:
+    """The printer reports fan speed from 0 to 255 (measured on the Chamber fan only); the tab shows percent."""
+    speed = _number(value)
+    return None if speed is None else min(100, max(0, round(speed * 100 / 255)))
+
+
 def _switch(value: object) -> bool | None:
     if isinstance(value, bool):
         return value
@@ -204,7 +210,7 @@ def _status_view(result: dict, canvas: dict | None, canvas_error: str) -> dict:
             if (device := _obj(result.get(key)))
         },
         "fans": {
-            label: {"speed": _number(fan.get("speed")), "rpm": _integer(fan.get("rpm"))}
+            label: {"percent": _fan_percent(fan.get("speed")), "rpm": _integer(fan.get("rpm"))}
             for label, key in (("Part", "fan"), ("Auxiliary", "aux_fan"), ("Chamber", "box_fan"),
                                ("Heatsink", "heater_fan"), ("Controller", "controller_fan"))
             if (fan := _obj(fans.get(key)))
